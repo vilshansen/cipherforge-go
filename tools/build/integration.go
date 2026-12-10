@@ -37,19 +37,36 @@ type integrationTest struct {
 
 // runIntegrationSuite builds a table of results and returns the names of the
 // tests that failed (with their reason), so the caller can abort the build.
-func runIntegrationSuite(bin string) ([]string, error) {
-	dir, err := os.MkdirTemp("", "cfo-integration-*")
-	if err != nil {
-		return nil, err
+//
+// workRoot is where the fixtures and ciphertext live. It is deliberately a
+// directory owned by the build (under the dist tree) rather than the system temp
+// directory: the CLI stages output in a temp file *next to its destination*, and
+// on hardened or sandboxed Windows setups a child process can be denied write
+// access inside %TEMP% even when the parent wrote the fixtures there. That
+// surfaces as "Access is denied" on every encrypt.
+func runIntegrationSuite(bin, workRoot string) ([]string, error) {
+	if err := os.MkdirAll(workRoot, 0o755); err != nil {
+		return nil, fmt.Errorf("creating integration workspace %s: %w", workRoot, err)
 	}
-	defer os.RemoveAll(dir)
+	dir, err := os.MkdirTemp(workRoot, "run-*")
+	if err != nil {
+		return nil, fmt.Errorf("creating integration workspace in %s: %w", workRoot, err)
+	}
+
+	var failures []string
+	defer func() {
+		// Keep the directory for inspection when something failed.
+		if len(failures) == 0 {
+			os.RemoveAll(dir)
+		}
+	}()
 
 	h := &harness{bin: bin, dir: dir}
 
+	fmt.Printf("%-52s %s\n", "WORKDIR", dir)
 	fmt.Printf("\n%-52s %s\n", "TEST", "RESULT")
 	fmt.Printf("%-52s %s\n", strings.Repeat("-", 52), strings.Repeat("-", 6))
 
-	var failures []string
 	for _, tc := range integrationTests() {
 		if err := tc.run(h); err != nil {
 			fmt.Printf("%-52s FAIL %v\n", tc.name, err)
@@ -57,6 +74,9 @@ func runIntegrationSuite(bin string) ([]string, error) {
 			continue
 		}
 		fmt.Printf("%-52s PASS\n", tc.name)
+	}
+	if len(failures) > 0 {
+		fmt.Printf("\n%-52s %s\n", "artifacts kept in", dir)
 	}
 	return failures, nil
 }

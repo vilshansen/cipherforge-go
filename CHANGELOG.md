@@ -125,6 +125,12 @@
   and print a single line when it finished, so the first (uncached) run looked
   frozen for tens of seconds. Package results now appear as they complete, with
   elapsed time, and `-verbose` passes `-v` through for per-test output.
+- **The integration suite runs in the build tree, not `%TEMP%`.** Its fixtures
+  and ciphertext now live under `dist/.integration/work`, and a failed run keeps
+  that directory for inspection. This avoids hardened Windows setups where a
+  child process is denied write access inside the system temp directory even
+  though the build itself created the fixtures there — which surfaced as
+  "Access is denied" on every encrypt.
 - **The slowest tests were trimmed.** The text-limit tests pushed a real
   100,000-character value through the textarea on every render (5.6 s for one
   test); they now lower the cap for the duration of the test. `RepairSecret`

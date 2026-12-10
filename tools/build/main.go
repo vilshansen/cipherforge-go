@@ -479,7 +479,7 @@ func runIntegrationStage(cfg config) error {
 		return fmt.Errorf("building integration binary: %s", combine(out, err))
 	}
 
-	failures, err := runIntegrationSuite(bin)
+	failures, err := runIntegrationSuite(bin, filepath.Join(tmp, "work"))
 	if err != nil {
 		return err
 	}
