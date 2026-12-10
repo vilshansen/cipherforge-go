@@ -43,10 +43,18 @@
 ### Build system
 
 - **One build implementation for every platform.** `tools/build` (Go) replaces
-  the duplicated `build-all.sh` / `build-all.ps1` pair; the two scripts are now
-  thin wrappers. The previous pair had already drifted: only the shell version
-  produced checksums, a source archive and compressed binaries, so a Windows
-  release build silently omitted all three.
+  the duplicated `build-all.sh` / `build-all.ps1` pair. Those scripts began as
+  independent implementations that had drifted: only the shell version produced
+  checksums, a source archive and compressed binaries, so a Windows release build
+  silently omitted all three.
+- **The shell and PowerShell build scripts are gone.** Once every feature lived
+  in the Go tool, `build-all.sh`, `build-all.ps1`, `clean-cache.sh` and
+  `clean-cache.ps1` were deleted rather than kept as wrappers;
+  `go run ./tools/build` (and `-clean-cache`) is the only entry point, so there
+  is nothing left that can drift out of sync.
+- **The build refuses an unsafe `-dist`.** Since the tool removes the output
+  directory recursively, `-dist .`, `-dist ..` or any other ancestor of the
+  repository is now rejected, restoring a guard the old shell script had.
 - **The integration suite is Go, not bash.** `tools/build/integration.go`
   replaces `test/test.sh` and runs the freshly built binary through 15 end-to-end
   checks (round-trips, multi-file, stdin/stdout, tamper/truncation, wrong secret,
@@ -56,8 +64,9 @@
 - **The version is defined once.** The build tool reads `var Version` from
   `cmd/cfo/main.go` instead of carrying two extra copies (the release runbook
   previously required editing three files).
-- **`build-all.ps1` and `build-all.sh` now produce identical artifacts**, and
-  `clean-cache.sh` / `clean-cache.ps1` delegate to `tools/build -clean-cache`.
+- **Windows and Unix builds now produce identical artifacts.** Before the
+  rewrite they did not, which is why a Windows release build was missing
+  checksums and the source archive.
 - UPX compression is skipped for macOS binaries (it breaks Mach-O code
   signatures), and `-no-compress` disables it entirely.
 - CI gained an integration job that runs the build tool, so the suite is

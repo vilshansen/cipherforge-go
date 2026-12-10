@@ -759,24 +759,24 @@ libc/CGo runtime dependency. `git` is never required to compile.
 
 ### The build entry point
 
-`build-all.sh` and `build-all.ps1` are thin wrappers around one Go program,
-[`tools/build`](tools/build/main.go), which is the single implementation on every
-platform. (They used to be two independent scripts that had drifted apart: the
-shell version produced checksums, a source archive and compressed binaries, the
-PowerShell version produced none of those.) The tool needs nothing but the Go
-toolchain — hashing, archives and the integration suite are standard library.
+One Go program, [`tools/build`](tools/build/main.go), does everything: unit
+tests, the integration suite, cross-compilation, checksums and the source
+archive. There are no shell or PowerShell build scripts to drift out of sync —
+run it from the repository root.
 
 ```bash
-./build-all.sh                          # all targets, tests, packaging
-./build-all.sh --platforms linux/amd64  # one target
-./build-all.sh --skip-integration       # unit tests only
-./build-all.sh --help                   # every flag
+go run ./tools/build                            # all targets, tests, packaging
+go run ./tools/build -platforms linux/amd64     # one target
+go run ./tools/build -skip-integration          # unit tests only
+go run ./tools/build -no-compress               # skip UPX
+go run ./tools/build -help                      # every flag
 ```
 
-```powershell
-pwsh -File .\build-all.ps1
-pwsh -File .\build-all.ps1 -Platforms linux/amd64,darwin/arm64
-```
+It needs nothing but the Go toolchain — hashing, archives and the integration
+suite are standard library. (The previous `build-all.sh` / `build-all.ps1` pair
+were two independent implementations that had drifted apart: the shell version
+produced checksums, a source archive and compressed binaries, the PowerShell
+version produced none of those.)
 
 The tool runs the unit tests **and** the integration suite before compiling, and
 aborts on any failure. The integration suite runs the freshly built binary
@@ -785,8 +785,8 @@ tampering, truncation, wrong secret, atomic publication, quiet mode, secret
 files, and a killed-mid-encryption fault test) and checks exit codes 2/3.
 
 **Where the version comes from.** The version is read from `cmd/cfo/main.go`
-(`var Version = "..."`), so there is exactly one place to bump it. `-version` /
-`-Version` or a `VERSION` environment variable override it for a one-off build.
+(`var Version = "..."`), so there is exactly one place to bump it. `-version` or
+a `VERSION` environment variable overrides it for a one-off build.
 
 Output layout:
 
@@ -800,7 +800,7 @@ dist/
 
 `dist/originals/` is the future-proof artifact; `dist/compressed/` is a
 convenience copy. UPX is used only if it is on `PATH` and is skipped for macOS
-(Mach-O code signatures); `--no-compress` disables it entirely.
+(Mach-O code signatures); `-no-compress` disables it entirely.
 
 ### Offline builds with vendored dependencies
 
@@ -808,8 +808,8 @@ The `vendor/` directory is not committed (it is git-ignored). Snapshot the
 dependencies once while online, then build with no network:
 
 ```bash
-./build-all.sh --vendor      # once: go mod vendor, then build offline
-./build-all.sh               # later: detects vendor/ and stays offline
+go run ./tools/build -vendor   # once: go mod vendor, then build offline
+go run ./tools/build           # later: detects vendor/ and stays offline
 ```
 
 With `vendor/` present the tool sets `GOFLAGS=-mod=vendor` and `GOPROXY=off`, and

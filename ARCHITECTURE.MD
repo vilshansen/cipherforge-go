@@ -60,11 +60,9 @@ cipherforge-go/
 ├── ARCHITECTURE.MD      # This file
 ├── README.MD
 ├── CHANGELOG.md
-├── build-all.ps1        # Windows entry point (thin wrapper)
-├── build-all.sh         # Unix entry point (thin wrapper)
-├── tools/build/         # the build tool: one implementation, all platforms
+├── tools/build/         # the build tool: the only build implementation
 │   ├── main.go          # flags, tests, cross-compile, packaging
-│   └── integration.go   # end-to-end CLI suite (replaces test/test.sh)
+│   └── integration.go   # end-to-end CLI suite
 └── test/lipsum.sh       # sample-text generator
 ```
 
@@ -283,18 +281,18 @@ single statically-linked executable.
 
 ## Build System
 
-Building is driven by one Go program, [`tools/build`](tools/build/main.go):
+Building is driven by one Go program, [`tools/build`](tools/build/main.go),
+invoked from the repository root:
 
-```
-build-all.ps1   # Windows entry point  ─┐
-build-all.sh    # Unix entry point    ─┴─> go run ./tools/build
+```bash
+go run ./tools/build
 ```
 
-The two wrapper scripts exist only for convenience. Keeping the logic in Go was
-a deliberate correction: the previous pair of shell/PowerShell scripts were
-independent implementations and had already diverged (the shell one produced
-checksums, a source archive and compressed binaries; the PowerShell one did
-none of that). One implementation also means the integration suite runs
+There are no shell or PowerShell build scripts. That was a deliberate
+correction: the previous pair (`build-all.sh` / `build-all.ps1`, now deleted)
+were independent implementations and had already diverged — the shell one
+produced checksums, a source archive and compressed binaries; the PowerShell one
+did none of that. One implementation also means the integration suite runs
 identically on every platform, with no bash, `dd`, `timeout` or `sha256sum`
 dependency.
 
@@ -378,9 +376,9 @@ killed-mid-encryption fault test, and it asserts the CLI's exit codes (2 for an
 authentication failure, 3 for a damaged file). It runs as part of the build:
 
 ```
-./build-all.sh --skip-tests        # integration only
-go run ./tools/build -skip-tests   # same, explicitly
+go run ./tools/build -skip-tests   # integration only
+go run ./tools/build               # both suites, then the full build
 ```
 
-`./build-all.sh` runs both suites before cross-compiling, and CI runs them on
-every push.
+`go run ./tools/build` runs both suites before cross-compiling, and CI runs them
+on every push.

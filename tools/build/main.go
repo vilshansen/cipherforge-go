@@ -147,6 +147,9 @@ func run() error {
 		return err
 	}
 	cfg.distDir = *distDir
+	if err := validateDistDir(root, cfg.distDir); err != nil {
+		return err
+	}
 	cfg.jobs = *jobs
 	if cfg.jobs <= 0 {
 		cfg.jobs = runtime.NumCPU()
@@ -774,6 +777,38 @@ func fileSHA256(path string) (string, error) {
 		return "", err
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// validateDistDir refuses output directories that would make the build delete
+// something it must not. compileTargets removes -dist recursively, so a typo
+// like "-dist ." or "-dist .." would otherwise wipe the repository or its
+// parent. The old shell script had this guard; the Go tool needs it too.
+func validateDistDir(root, dir string) error {
+	clean := filepath.Clean(dir)
+	switch clean {
+	case "", ".", "..", "/", string(filepath.Separator):
+		return fmt.Errorf("-dist %q is not a safe output directory", dir)
+	}
+	abs, err := filepath.Abs(clean)
+	if err != nil {
+		return fmt.Errorf("-dist %q: %w", dir, err)
+	}
+	absRoot, err := filepath.Abs(root)
+	if err != nil {
+		return err
+	}
+	if abs == absRoot {
+		return fmt.Errorf("-dist %q would remove the repository itself", dir)
+	}
+	if abs == filepath.Dir(absRoot) {
+		return fmt.Errorf("-dist %q would remove the repository's parent directory", dir)
+	}
+	// Any other ancestor of the repository is equally destructive.
+	if rel, relErr := filepath.Rel(abs, absRoot); relErr == nil &&
+		rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && rel != "." {
+		return fmt.Errorf("-dist %q is a parent of the repository", dir)
+	}
+	return nil
 }
 
 // distPath joins the output directory with any sub-paths. An absolute -dist is
