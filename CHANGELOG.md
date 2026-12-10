@@ -86,12 +86,23 @@
   `RepairSecret` search.
 - **`macKey` is wiped on every `Encrypt` error path**, not just on success, and
   plaintext segment buffers are wiped after use.
+- **`-o -` keeps stderr to a single line.** The generated secret was written to
+  stderr together with the save-secret reminder, so a script doing
+  `cfo -e file -o - 2> secret.txt` produced a two-line file that `-s` would then
+  reject. The reminder is suppressed whenever the secret itself is on stderr
+  (and under `-q`), making that stream a clean secret channel.
 
 ### Documentation
 
 - Removed ~130 lines of dead Argon2id code and the unused `MaxArgon2*` constants
   from `internal/format`, and corrected the `HeaderSize` comment (35 bytes, not
   47).
+- Documentation realigned with the v8 code: `ARCHITECTURE.MD` now shows the
+  32-byte salted AAD, three derived keys and v8 format; a duplicated
+  key-derivation paragraph was removed from `CRYPTODESIGN.MD`; `README.MD`
+  documents the overwrite rule when decrypting and the single-line stderr secret
+  channel; the `RELEASE.MD` smoke test was corrected (it decrypted onto the
+  existing plaintext and diffed a file that was never created).
 - `FILEFORMAT.MD` and `CRYPTODESIGN.MD` specify v8: 96-byte derivation, the
   three keys, the salted AAD, the v8/v3 context strings, and the clean break from
   v7.

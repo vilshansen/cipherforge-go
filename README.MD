@@ -138,6 +138,15 @@ cfo: Save this generated secret — it cannot be recovered.
 cfo -d document.pdf.cfo
 ```
 You will be prompted for the generated secret. Output is written to `document.pdf`.
+If that file still exists — which it will, because encrypting never removes the
+plaintext — Cipherforge refuses to replace it unless you pass `-f`:
+
+```
+cfo -d document.pdf.cfo -f
+```
+
+Or delete/move the original first. This is the same overwrite rule the TUI
+enforces with a confirmation screen.
 
 That's all there is to it.
 
@@ -228,6 +237,16 @@ would sit alongside the ciphertext it protects:
 ```bash
 cfo -e document.pdf -o - > document.pdf.cfo 2> document.pdf.secret
 ```
+
+In this mode stderr carries exactly one line, the secret, so the captured file
+can be handed straight back to `-s`:
+
+```bash
+cfo -d document.pdf.cfo -s document.pdf.secret -o document.pdf
+```
+
+(The `Save this generated secret` reminder is suppressed here, and under `-q`,
+so it cannot contaminate a machine-readable secret file.)
 
 Decryption to stdout is staged: plaintext is released only once the entire
 payload has authenticated. A ciphertext whose later segment was modified

@@ -23,13 +23,19 @@ cipherforge-go/
 ├── pkg/cipherforge/     # Public API: Encrypter and Decrypter engines
 │   ├── cipherforge.go   #   high-level streaming encrypt/decrypt
 │   ├── repair.go        #   RepairSecret: bounded single-edit secret correction
-│   └── cipherforge_test.go
+│   ├── cipherforge_test.go
+│   ├── crafted_test.go  #   crafted-file rejection matrix
+│   ├── fuzz_test.go     #   FuzzDecrypt / FuzzRepairSecret
+│   └── repair_test.go
 ├── internal/
 │   ├── crypto/          # Cryptographic primitives (no file-format awareness)
-│   │   ├── crypto.go    #   HKDF, secret generation, ZeroBytes
+│   │   ├── crypto.go    #   HKDF, secret generation, key wiping (WipeKey)
 │   │   ├── crypto_test.go
 │   │   ├── mlock_unix.go
 │   │   └── mlock_windows.go
+│   ├── armor/           # GPG-style base64 armor (transport, not security)
+│   │   ├── armor.go
+│   │   └── armor_test.go
 │   ├── format/          # .cfo binary format constants and serialization
 │   │   ├── format.go
 │   │   └── format_test.go
@@ -116,16 +122,16 @@ pkg/cipherforge.Encrypter.Encrypt(reader, writer)
     │
     ├── crypto.GenerateSecret()                         → generated secret
     ├── crypto.GenerateSalt()                            → 16-byte file salt
-    ├── crypto.DeriveKeys(secret, salt)                  → encKey + macKey
+    ├── crypto.DeriveKeys(secret, salt)                  → encKey + macKey + commitKey
     ├── format.WriteHeader(writer, salt)
     │
     ├── for each 1 MiB segment:
     │     ├── deriveSegmentNonce(prefix, segmentNum)   → 12-byte nonce
-    │     ├── buildAAD(segmentNum, plaintextLen)        → 16-byte AAD
+    │     ├── buildAAD(segmentNum, plaintextLen, salt) → 32-byte AAD
     │     ├── AEAD.Seal(plaintext, nonce, aad)          → ciphertext + tag
     │     └── write segment length + ciphertext to output
     │
-    └── format.WriteTrailer(writer, segmentCount, trailerHMAC)
+    └── write trailer (segment count, trailer HMAC, key commitment)
 ```
 
 ### File Decryption
@@ -141,21 +147,21 @@ pkg/cipherforge.Decrypter.Decrypt(reader, writer)
     │
     ├── Seek to end, read trailer
     ├── Read header → salt
-    ├── crypto.DeriveKeys(secret, salt)
+    ├── crypto.DeriveKeys(secret, salt) → encKey + macKey + commitKey
     ├── Verify trailer HMAC  ← detects a wrong secret BEFORE any plaintext
     │
     └── for each segment:
           ├── read segment length
           ├── deriveSegmentNonce(seed, segmentNum)
-          ├── buildAAD(segmentNum, plaintextLen)
+          ├── buildAAD(segmentNum, plaintextLen, salt)
           └── AEAD.Open(ciphertext, nonce, aad) → plaintext
 ```
 
 If decryption fails with an authentication or key-commitment error, the CLI and
 the TUI invoke `RepairSecret` with the supplied secret. `RepairSecret` reads the
-v7 header salt and the trailer's key-commitment tag, generates the supported
+v8 header salt and the trailer's key-commitment tag, generates the supported
 single-edit variants of the secret (substitution, adjacent transposition,
-deletion, insertion), and tests each candidate by deriving `encKey` with HKDF
+deletion, insertion), and tests each candidate by deriving `commitKey` with HKDF
 and recomputing the commitment HMAC. No payload decryption is involved, so the
 search is fast and produces no plaintext. When a variant matches, the caller
 retries `Decrypt` with it: the CLI reports the corrected secret on stderr and
@@ -165,13 +171,13 @@ the TUI shows it on the results screen.
 
 | Component | Algorithm | Rationale |
 |---|---|---|
-| Key derivation and separation | HKDF-SHA256 (RFC 5869) | Independent enc/mac keys from generated secret and file salt |
+| Key derivation and separation | HKDF-SHA256 (RFC 5869) | Independent enc/mac/commit keys from generated secret and file salt |
 | Encryption | AES-256-GCM | 12-byte prefix/counter nonce, 16-byte tag |
 | Authentication | GCM per segment + HMAC-SHA256 trailer | Segments independently verified |
-| Key commitment | HMAC-SHA256(encKey, context || salt) | Ciphertext binds to a single key |
+| Key commitment | HMAC-SHA256(commitKey, context \|\| salt) | Ciphertext binds to a single secret |
 | Randomness | OS CSPRNG (crypto/rand) | /dev/urandom, CNG — not userspace PRNG |
 | Secret generation | crypto/rand + rejection sampling | No modulo bias, approximately 262 bits of entropy |
-| Memory | mlock (best-effort) + ZeroBytes | Key material locked; secrets explicitly zeroed |
+| Memory | mlock + munlock (best-effort), key wiping | Key material locked while in use, zeroed and unlocked after |
 
 The trailer HMAC and key-commitment tag are verified **before** payload segments
 are processed. This detects an incorrect secret and authenticated file-level
@@ -181,11 +187,11 @@ segment fails authentication.
 
 ## File Format
 
-The `.cfo` format (v7) has three contiguous regions:
+The `.cfo` format (v8) has three contiguous regions:
 
 ```
 ╔══════════════════════╗
-║ HEADER  (35 bytes)   ║  magic, version, suite, salt, nonce prefix
+║ HEADER  (35 bytes)   ║  magic, version, suite, flags, salt, nonce prefix
 ╠══════════════════════╣
 ║ PAYLOAD (variable)   ║  1+ segments: [8-byte len][AEAD ciphertext]
 ╠══════════════════════╣
@@ -322,7 +328,7 @@ KDF would add attacker cost only in a scenario that cannot occur. Skipping it
 also removes the embedded-KDF-parameter attack surface: there are no
 attacker-controlled cost parameters in the header to validate or bound. Key
 separation is still provided by HKDF-SHA256, which expands the secret into
-independent encryption and MAC keys per file.
+independent encryption, MAC and commitment keys per file.
 
 ### Why AES-256-GCM?
 
@@ -357,11 +363,24 @@ decade-spanning archival.
 
 Tests are co-located with source files (`*_test.go`). The `internal/tui`
 package has unit tests for pure functions (wrapping, path derivation, results
-construction). The `pkg/cipherforge` package has integration tests for
-encrypt/decrypt round-trips including base64 encoding. Run with:
+construction), `pkg/cipherforge` covers the format, crafted-file rejections and
+fuzzing, and `internal/crypto` covers derivation and key wiping. Run them with:
 
 ```
 go test ./...
 ```
 
-The build scripts run tests before cross-compiling.
+On top of the unit tests there is an end-to-end suite that drives the real
+binary: [`tools/build/integration.go`](tools/build/integration.go). It covers
+round-trips, multi-file batches, stdin/stdout, tamper and truncation detection,
+wrong secrets, atomic publication, quiet mode, secret files and a
+killed-mid-encryption fault test, and it asserts the CLI's exit codes (2 for an
+authentication failure, 3 for a damaged file). It runs as part of the build:
+
+```
+./build-all.sh --skip-tests        # integration only
+go run ./tools/build -skip-tests   # same, explicitly
+```
+
+`./build-all.sh` runs both suites before cross-compiling, and CI runs them on
+every push.

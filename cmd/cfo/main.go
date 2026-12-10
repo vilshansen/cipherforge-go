@@ -503,9 +503,11 @@ func resolvePassword(operation string, ciphertextToStdout bool, secretFile strin
 			secretDest = os.Stderr
 		}
 		fmt.Fprintf(secretDest, "%s\n", p)
-		// The reminder is non-error output, so -q suppresses it. The secret
-		// itself is still emitted: it is the operation's result, not chatter.
-		if !quiet {
+		// The reminder is informational. Suppress it under -q, and also when the
+		// secret itself is on stderr (-o -): that stream is then the machine-
+		// readable secret channel, and a second line would corrupt it for
+		// callers doing `2> secret.txt` and later `-s secret.txt`.
+		if !quiet && !ciphertextToStdout {
 			fmt.Fprintf(os.Stderr, "cfo: Save this generated secret — it cannot be recovered.\n")
 		}
 		return p, nil

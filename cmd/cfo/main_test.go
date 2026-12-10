@@ -416,6 +416,12 @@ func TestResolvePasswordKeepsSecretOffCiphertextStream(t *testing.T) {
 	if !bytes.Contains(stderrBytes, secret) {
 		t.Errorf("generated secret must be written to stderr; stderr was %q", stderrBytes)
 	}
+	// stderr is the machine-readable secret channel in this mode: scripts do
+	// `2> secret.txt` and later `-s secret.txt`, so it must hold exactly the
+	// secret and nothing else.
+	if lines := strings.Split(strings.TrimRight(string(stderrBytes), "\r\n"), "\n"); len(lines) != 1 {
+		t.Errorf("stderr must contain only the secret line, got %d lines: %q", len(lines), stderrBytes)
+	}
 }
 
 // TestResolvePasswordWritesSecretToStdoutForFileOutput guards the documented
