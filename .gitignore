@@ -17,3 +17,7 @@ release-assets/
 
 # Local build output (tools/build -dist .build/...)
 .build/
+
+# Binaries produced by building the build tool itself
+/build
+/build.exe
