@@ -429,9 +429,29 @@ func TestResolvePasswordWritesSecretToStdoutForFileOutput(t *testing.T) {
 	}
 }
 
+// TestResolvePasswordQuietSuppressesReminder covers -q: the secret is still
+// emitted because it is the operation's result, but the save-secret reminder is
+// suppressed along with every other non-error message.
+func TestResolvePasswordQuietSuppressesReminder(t *testing.T) {
+	secret, stdoutBytes, stderrBytes := resolvePasswordCapturedQuiet(t, false, true)
+
+	if !bytes.Contains(stdoutBytes, secret) {
+		t.Errorf("quiet mode must still emit the secret on stdout; stdout was %q", stdoutBytes)
+	}
+	if len(stderrBytes) != 0 {
+		t.Errorf("quiet mode wrote to stderr: %q", stderrBytes)
+	}
+}
+
 // resolvePasswordCaptured runs resolvePassword with both output streams
 // redirected and returns the generated secret along with what each stream saw.
 func resolvePasswordCaptured(t *testing.T, ciphertextToStdout bool) (secret, stdoutBytes, stderrBytes []byte) {
+	return resolvePasswordCapturedQuiet(t, ciphertextToStdout, false)
+}
+
+// resolvePasswordCapturedQuiet is resolvePasswordCaptured with control over the
+// quiet flag.
+func resolvePasswordCapturedQuiet(t *testing.T, ciphertextToStdout, quiet bool) (secret, stdoutBytes, stderrBytes []byte) {
 	t.Helper()
 
 	outR, outW, err := os.Pipe()
@@ -446,7 +466,7 @@ func resolvePasswordCaptured(t *testing.T, ciphertextToStdout bool) (secret, std
 	origOut, origErr := os.Stdout, os.Stderr
 	os.Stdout, os.Stderr = outW, errW
 
-	secret, resolveErr := resolvePassword("encrypt", ciphertextToStdout, "")
+	secret, resolveErr := resolvePassword("encrypt", ciphertextToStdout, "", quiet)
 
 	os.Stdout, os.Stderr = origOut, origErr
 	outW.Close()
@@ -736,7 +756,7 @@ func TestResolvePasswordFromSecretFile(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, err := resolvePassword("decrypt", false, path)
+	got, err := resolvePassword("decrypt", false, path, false)
 	if err != nil {
 		t.Fatalf("resolvePassword = %v, want success", err)
 	}
@@ -751,13 +771,13 @@ func TestResolvePasswordRejectsEmptySecretFile(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := resolvePassword("decrypt", false, path); err == nil {
+	if _, err := resolvePassword("decrypt", false, path, false); err == nil {
 		t.Fatal("expected an empty secret file to be rejected")
 	}
 }
 
 func TestResolvePasswordReportsMissingSecretFile(t *testing.T) {
-	_, err := resolvePassword("decrypt", false, filepath.Join(t.TempDir(), "absent.txt"))
+	_, err := resolvePassword("decrypt", false, filepath.Join(t.TempDir(), "absent.txt"), false)
 	if err == nil {
 		t.Fatal("expected a missing secret file to be reported")
 	}
@@ -776,7 +796,7 @@ func TestDecryptWithSecretFileRoundTrips(t *testing.T) {
 	}
 	outPath := filepath.Join(t.TempDir(), "out.bin")
 
-	got, err := resolvePassword("decrypt", false, secretPath)
+	got, err := resolvePassword("decrypt", false, secretPath, false)
 	if err != nil {
 		t.Fatalf("resolvePassword: %v", err)
 	}
