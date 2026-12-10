@@ -11,14 +11,14 @@ import (
 	"github.com/vilshansen/cipherforge-go/pkg/cipherforge"
 )
 
-// repairableSecret mirrors the shape of a generated secret: 45 pool characters
+// repairableSecret mirrors the shape of a generated secret: 53 pool characters
 // in nine groups of five.
-const repairableSecret = "8oEmo-Qhvn6-u9gK3-pweUY-ZrTuJ-ZJtvz-U6WiU-B87Tj-AxH3k"
+const repairableSecret = "K7M2P-9QX4R-TZ6HN-3VW8B-DF5GJ-2MNPQ-RSTUV-WXYZ3-45678-9ABCD-EFG"
 
 // oneEditAway returns a secret differing from repairableSecret in the last
 // character.
 func oneEditAway() string {
-	return repairableSecret[:len(repairableSecret)-1] + "q"
+	return repairableSecret[:len(repairableSecret)-1] + "H"
 }
 
 func TestResultsShowsCorrectedSecret(t *testing.T) {

@@ -44,14 +44,20 @@ const (
 	MinSecretLength = 32
 
 	// CharacterPool is the set of unambiguous characters for secret generation:
-	// digits 1-9 (no 0), uppercase A-Z minus I/L/O, lowercase a-z minus l.
-	// 57 characters total; 45 chars × log₂(57) ≈ 262.5 bits ≥ 256-bit strength.
-	CharacterPool = "123456789ABCDEFGHJKMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+	// digits 2-9 and uppercase A-Z minus I, L and O. It excludes 0, 1, I, L and
+	// O, i.e. both members of each confusable pair (0/O, 1/I, 1/L), so a secret
+	// can be read aloud or transcribed without ambiguity.
+	//
+	// 31 symbols, log2(31) ≈ 4.954 bits each.
+	CharacterPool = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
 
-	// SecretLength is the number of random characters in a generated secret. It
-	// is the smallest multiple of SecretGroupSize whose keyspace still clears
-	// 256 bits: 45 × log₂(57) ≈ 262.5 bits, while 40 × log₂(57) ≈ 233 bits.
-	SecretLength = 45
+	// SecretLength is the number of random characters in a generated secret.
+	//
+	// 53 characters over the 31-symbol pool carry 53 × log2(31) ≈ 262.6 bits,
+	// matching the strength of the previous 45-character, 57-symbol secret
+	// (≈262.5 bits). It is the smallest count that stays at or above that
+	// strength: 52 characters would be ≈257.6 bits.
+	SecretLength = 53
 
 	// SecretGroupSize is the number of characters between separators in a
 	// generated secret. Grouping is for readability only.
@@ -63,8 +69,9 @@ const (
 	SecretSeparator = '-'
 
 	// SecretDisplayLength is the length of a generated secret as displayed:
-	// SecretLength characters plus one separator per completed group.
-	SecretDisplayLength = SecretLength + SecretLength/SecretGroupSize - 1
+	// SecretLength characters plus one separator per group boundary. The final
+	// group may be shorter than SecretGroupSize.
+	SecretDisplayLength = SecretLength + (SecretLength-1)/SecretGroupSize
 )
 
 // DeriveKeys derives three independent 32-byte keys directly from the generated

@@ -72,6 +72,17 @@
 - CI gained an integration job that runs the build tool, so the suite is
   exercised on every push.
 
+### Changed
+
+- **Generated secrets are uppercase letters and digits only.** The pool is now
+  `2-9` plus `A-Z` minus `I`, `L`, `O` — 31 symbols — with both members of every
+  confusable pair (`0`/`O`, `1`/`I`/`L`) removed, so a secret can be read aloud
+  or transcribed without ambiguity. The length rises from 45 to 53 characters to
+  keep the same strength: 53 × log₂31 ≈ 262.6 bits, against the previous
+  45 × log₂57 ≈ 262.5. Displayed with separators a secret is now 63 characters
+  and ends in a three-character group. Existing archives are unaffected —
+  secrets are opaque key material, and previously issued ones still decrypt.
+
 ### Security
 
 - `-q/--quiet` now suppresses the corrected-secret notice, which previously put

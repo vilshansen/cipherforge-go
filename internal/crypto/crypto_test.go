@@ -61,7 +61,7 @@ func TestGenerateSecurePassword(t *testing.T) {
 
 			// A second draw should differ from the first. Short outputs can
 			// collide by chance (two 1-character secrets match with probability
-			// 1/57, so a single comparison fails about 1.8% of runs), so try
+			// 1/31, so a single comparison fails about 3.2% of runs), so try
 			// several draws and require that at least one differs. A generator
 			// that returned a constant would still fail.
 			differed := false
@@ -150,19 +150,35 @@ func TestGroupSecretLeavesShortInputAlone(t *testing.T) {
 	}
 }
 
-func TestSecretLengthIsMinimalMultipleOfGroupSize(t *testing.T) {
+func TestSecretLengthPreservesEntropy(t *testing.T) {
 	bitsPerChar := math.Log2(float64(len(CharacterPool)))
 
-	if SecretLength%SecretGroupSize != 0 {
-		t.Errorf("SecretLength = %d, want a multiple of %d", SecretLength, SecretGroupSize)
+	// The pool shrank when the secret became uppercase+digits only, so the
+	// length carries the strength: it must stay at the previous ~262 bits.
+	got := float64(SecretLength) * bitsPerChar
+	if got < 262 {
+		t.Errorf("SecretLength = %d gives %.1f bits, want at least the previous ~262", SecretLength, got)
 	}
-	if got := float64(SecretLength) * bitsPerChar; got < 256 {
-		t.Errorf("SecretLength = %d gives %.1f bits, want at least 256", SecretLength, got)
+	// One character fewer must fall below that level, otherwise the secret is
+	// longer than it needs to be.
+	if smaller := float64(SecretLength-1) * bitsPerChar; smaller >= 262 {
+		t.Errorf("%d characters give %.1f bits; SecretLength is not minimal", SecretLength-1, smaller)
 	}
-	// The next smaller multiple of the group size must fall short of 256 bits,
-	// otherwise a shorter secret would do.
-	if smaller := SecretLength - SecretGroupSize; float64(smaller)*bitsPerChar >= 256 {
-		t.Errorf("%d characters also clears 256 bits; SecretLength is not minimal", smaller)
+}
+
+func TestCharacterPoolIsUppercaseAndDigitsOnly(t *testing.T) {
+	for _, c := range CharacterPool {
+		upper := c >= 'A' && c <= 'Z'
+		digit := c >= '0' && c <= '9'
+		if !upper && !digit {
+			t.Errorf("CharacterPool contains %q; only uppercase letters and digits are allowed", c)
+		}
+	}
+	// Both members of every confusable pair must be absent.
+	for _, ambiguous := range []rune{'0', 'O', '1', 'I', 'L'} {
+		if strings.ContainsRune(CharacterPool, ambiguous) {
+			t.Errorf("CharacterPool contains ambiguous character %q", ambiguous)
+		}
 	}
 }
 
@@ -180,12 +196,19 @@ func TestGenerateSecretIsGroupedPoolCharacters(t *testing.T) {
 	}
 
 	groups := strings.Split(string(secret), string(SecretSeparator))
-	if len(groups) != SecretLength/SecretGroupSize {
-		t.Fatalf("got %d groups, want %d", len(groups), SecretLength/SecretGroupSize)
+	wantGroups := (SecretLength + SecretGroupSize - 1) / SecretGroupSize
+	if len(groups) != wantGroups {
+		t.Fatalf("got %d groups, want %d", len(groups), wantGroups)
 	}
 	for i, group := range groups {
-		if len(group) != SecretGroupSize {
-			t.Errorf("group %d = %q, want %d characters", i, group, SecretGroupSize)
+		// Every group is full except possibly the last, which holds the
+		// remainder when SecretLength is not a multiple of the group size.
+		wantLen := SecretGroupSize
+		if i == len(groups)-1 {
+			wantLen = SecretLength - (len(groups)-1)*SecretGroupSize
+		}
+		if len(group) != wantLen {
+			t.Errorf("group %d = %q, want %d characters", i, group, wantLen)
 		}
 		for _, c := range group {
 			if !strings.ContainsRune(CharacterPool, c) {

@@ -663,7 +663,7 @@ func showHelp() {
 	fmt.Println("  3  not a valid .cfo file, unsupported version, or corrupt/tampered data")
 
 	fmt.Println("\nNotes:")
-	fmt.Println("  The generated secret is 45 characters shown in dash-separated groups of")
+	fmt.Println("  The generated secret is 53 characters shown in dash-separated groups of")
 	fmt.Println("  five — copy it exactly as displayed; it cannot be recovered.")
 	fmt.Println("  With -o -, the generated secret is written to stderr so that it never")
 	fmt.Println("  shares the stdout stream that carries the ciphertext.")

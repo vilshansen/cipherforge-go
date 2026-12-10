@@ -6,9 +6,19 @@ import (
 	"testing"
 )
 
-// repairTestSecret mirrors the shape of a generated secret: 45 pool characters
-// in nine groups of five.
-const repairTestSecret = "8oEmo-Qhvn6-u9gK3-pweUY-ZrTuJ-ZJtvz-U6WiU-B87Tj-AxH3k"
+// repairTestSecret mirrors the shape of a generated secret: 53 pool characters
+// in ten groups of five plus a final group of three.
+const repairTestSecret = "K7M2P-9QX4R-TZ6HN-3VW8B-DF5GJ-2MNPQ-RSTUV-WXYZ3-45678-9ABCD-EFG"
+
+// oneEditAway returns secret with its last character replaced by a different
+// pool character: exactly one substitution, whatever the secret is.
+func oneEditAway(secret string) string {
+	alternate := byte('H')
+	if secret[len(secret)-1] == alternate {
+		alternate = 'J'
+	}
+	return secret[:len(secret)-1] + string(alternate)
+}
 
 // encryptToMemory encrypts plaintext under secret and returns the .cfo bytes.
 func encryptToMemory(t *testing.T, plaintext, secret []byte) []byte {
@@ -31,9 +41,9 @@ func TestRepairSecretFindsSingleCharacterEdits(t *testing.T) {
 		name  string
 		value string
 	}{
-		{"substituted character", original[:n-1] + "q"},
+		{"substituted character", oneEditAway(original)},
 		{"substituted separator", original[:5] + "X" + original[6:]},
-		{"transposed characters", original[:n-2] + "k3"},
+		{"transposed characters", original[:n-2] + original[n-1:] + original[n-2:n-1]},
 		{"deleted character", original[:n-1]},
 		{"deleted separator", original[:47] + original[48:]},
 		{"inserted character", original + "X"},
@@ -63,7 +73,7 @@ func TestRepairSecretReturnsWorkingSecret(t *testing.T) {
 	plaintext := []byte("the quick brown fox")
 	ciphertext := encryptToMemory(t, plaintext, []byte(repairTestSecret))
 
-	got, err := RepairSecret(bytes.NewReader(ciphertext), []byte(repairTestSecret[:len(repairTestSecret)-1]+"q"))
+	got, err := RepairSecret(bytes.NewReader(ciphertext), []byte(oneEditAway(repairTestSecret)))
 	if err != nil {
 		t.Fatalf("RepairSecret: %v", err)
 	}
@@ -99,7 +109,7 @@ func TestRepairSecretRejectsNonCFOInput(t *testing.T) {
 func TestRepairSecretDoesNotMutateInput(t *testing.T) {
 	ciphertext := encryptToMemory(t, []byte("payload"), []byte(repairTestSecret))
 
-	typo := []byte(repairTestSecret[:len(repairTestSecret)-1] + "q")
+	typo := []byte(oneEditAway(repairTestSecret))
 	before := string(typo)
 
 	if _, err := RepairSecret(bytes.NewReader(ciphertext), typo); err != nil {
