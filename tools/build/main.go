@@ -20,6 +20,7 @@ package main
 
 import (
 	"archive/tar"
+	"bytes"
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
@@ -69,6 +70,7 @@ type config struct {
 	skipTests       bool
 	skipIntegration bool
 	noCompress      bool
+	verbose         bool
 	useVendor       bool
 }
 
@@ -118,6 +120,7 @@ func run() error {
 		skipTests      = fs.Bool("skip-tests", false, "skip unit tests")
 		skipIntegr     = fs.Bool("skip-integration", false, "skip the integration suite")
 		noCompress     = fs.Bool("no-compress", false, "skip UPX compression")
+		verbose        = fs.Bool("verbose", false, "stream per-test output (go test -v)")
 		cleanCacheOnly = fs.Bool("clean-cache", false, "clean Go build and test caches, then exit")
 		help           = fs.Bool("help", false, "show this help")
 	)
@@ -165,6 +168,7 @@ func run() error {
 	cfg.skipTests = *skipTests
 	cfg.skipIntegration = *skipIntegr
 	cfg.noCompress = *noCompress
+	cfg.verbose = *verbose
 	cfg.gitCommit = gitCommit(root)
 	cfg.version, err = resolveVersion(root, *version)
 	if err != nil {
@@ -233,6 +237,7 @@ Flags:
   -skip-tests       skip unit tests
   -skip-integration skip the integration suite
   -no-compress      skip UPX compression of the release binaries
+  -verbose          stream per-test output (go test -v)
   -clean-cache      clean Go build and test caches, then exit
 
 Targets:
@@ -404,16 +409,52 @@ func runUnitTests(cfg config) error {
 			warnf("race detector requested but CGO is unavailable; running without it")
 		}
 	}
+	if cfg.verbose {
+		args = append(args, "-v")
+	}
 	args = append(args, "./...")
-	out, err := runCmd(cfg.root, buildEnv(cfg, "", ""), "go", args...)
+
+	// Stream the output: `go test ./...` prints one line per package as it
+	// finishes, which is the progress feedback users need during the first,
+	// uncached build. The buffer still gets a copy for the panic check below.
+	infof("go %s", strings.Join(args, " "))
+	start := time.Now()
+	out, err := runCmdStreaming(cfg.root, buildEnv(cfg, "", ""), "go", args...)
 	if err != nil {
 		return fmt.Errorf("unit tests failed: %s", combine(out, err))
 	}
 	if strings.Contains(out, "panic:") {
-		return fmt.Errorf("test panic detected:\n%s", out)
+		return fmt.Errorf("test panic detected:\n%s", tailLines(out, 40))
 	}
-	okf("all unit tests passed")
+	okf("all unit tests passed (%s)", time.Since(start).Round(100*time.Millisecond))
 	return nil
+}
+
+// runCmdStreaming runs a command with its output forwarded live to the user's
+// streams, returning a copy for post-hoc inspection.
+func runCmdStreaming(dir string, env []string, name string, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Dir = dir
+	if env != nil {
+		cmd.Env = env
+	}
+	var buf bytes.Buffer
+	cmd.Stdout = io.MultiWriter(os.Stdout, &buf)
+	cmd.Stderr = io.MultiWriter(os.Stderr, &buf)
+	err := cmd.Run()
+	return buf.String(), err
+}
+
+// tailLines returns at most the last n lines of s, so a failed test run does not
+// dump megabytes of output.
+func tailLines(s string, n int) string {
+	lines := strings.Split(strings.TrimRight(s, "\n"), "\n")
+	if len(lines) <= n {
+		return s
+	}
+	return strings.Join(lines[len(lines)-n:], "\n")
 }
 
 func cgoEnabled() bool {

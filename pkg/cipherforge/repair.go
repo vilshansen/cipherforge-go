@@ -148,17 +148,20 @@ func readRepairTarget(r io.ReadSeeker) (repairTarget, error) {
 // key-commitment tag. Only encKey is needed, so macKey is discarded straight
 // away rather than being left for the garbage collector.
 func (t repairTarget) matches(secret []byte) bool {
-	encKey, macKey, commitKey := crypto.DeriveKeys(secret, t.salt)
+	// Unlocked derivation: this runs thousands of times per search, and the
+	// candidates are wiped immediately, so pinning pages would only add two
+	// syscalls per candidate.
+	encKey, macKey, commitKey := crypto.DeriveKeysUnlocked(secret, t.salt)
 	if macKey != nil {
-		crypto.WipeKey(macKey)
+		crypto.ZeroBytes(macKey)
 	}
 	if encKey != nil {
-		crypto.WipeKey(encKey)
+		crypto.ZeroBytes(encKey)
 	}
 	if commitKey == nil {
 		return false
 	}
-	defer crypto.WipeKey(commitKey)
+	defer crypto.ZeroBytes(commitKey)
 
 	return hmac.Equal(t.committed, computeKeyCommitTag(commitKey, t.salt))
 }

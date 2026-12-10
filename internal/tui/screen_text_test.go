@@ -117,7 +117,18 @@ func TestTextInputMaxLengthSetsCharLimit(t *testing.T) {
 	}
 }
 
+// withTextLimit lowers the message cap for one test and restores it afterwards.
+// The tests only need a value at or above the cap, and a real 100,000-character
+// textarea costs seconds per render.
+func withTextLimit(t *testing.T, limit int) {
+	t.Helper()
+	original := maxTextLength
+	maxTextLength = limit
+	t.Cleanup(func() { maxTextLength = original })
+}
+
 func TestTextInputAtLimitShowsMessage(t *testing.T) {
+	withTextLimit(t, 64)
 	m := newTextModel(strings.Repeat("a", maxTextLength))
 	got, _ := m.updateTextInput(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("x")})
 	nm := got.(Model)
@@ -147,6 +158,7 @@ func TestTextInputBelowLimitNoMessage(t *testing.T) {
 }
 
 func TestTextInputLimitClearsAfterDeleting(t *testing.T) {
+	withTextLimit(t, 64)
 	m := newTextModel(strings.Repeat("a", maxTextLength))
 	// Delete one character so the value drops below the cap.
 	for i := 0; i < 10; i++ {

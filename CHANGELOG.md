@@ -121,6 +121,16 @@
 
 ### Tests
 
+- **Unit-test output is streamed.** The build tool used to capture `go test`
+  and print a single line when it finished, so the first (uncached) run looked
+  frozen for tens of seconds. Package results now appear as they complete, with
+  elapsed time, and `-verbose` passes `-v` through for per-test output.
+- **The slowest tests were trimmed.** The text-limit tests pushed a real
+  100,000-character value through the textarea on every render (5.6 s for one
+  test); they now lower the cap for the duration of the test. `RepairSecret`
+  derives its candidate keys without `mlock`/`VirtualUnlock` syscalls, which
+  took its search test from ~2 s to ~0.6 s. Forced full-suite runtime dropped
+  from ~21 s to ~12 s on this machine.
 - Added a crafted-file mutation suite (`pkg/cipherforge/crafted_test.go`)
   covering segment reordering, duplication, splicing, truncation, header
   substitution, trailer tampering, key-commitment tampering, appended bytes, the

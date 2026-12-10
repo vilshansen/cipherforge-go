@@ -784,6 +784,11 @@ through a real encrypt/decrypt workflow (round-trips, multi-file, stdin/stdout,
 tampering, truncation, wrong secret, atomic publication, quiet mode, secret
 files, and a killed-mid-encryption fault test) and checks exit codes 2/3.
 
+Unit tests are ordinary `go test` results, so Go reuses cached results between
+runs — the first run after a code change compiles and takes longer, later runs
+are nearly instant. Results stream as each package finishes; pass `-verbose` to
+see individual tests.
+
 **Where the version comes from.** The version is read from `cmd/cfo/main.go`
 (`var Version = "..."`), so there is exactly one place to bump it. `-version` or
 a `VERSION` environment variable overrides it for a one-off build.

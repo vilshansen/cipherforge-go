@@ -83,17 +83,33 @@ const (
 // secret. The three keys are independent 32-byte outputs of the same PRF
 // stream: the split is by output position, not by the info parameter.
 func DeriveKeys(secret, fileSalt []byte) (encKey, macKey, commitKey []byte) {
+	return deriveKeys(secret, fileSalt, true)
+}
+
+// DeriveKeysUnlocked derives the same three keys without locking them in RAM.
+//
+// It exists for short-lived candidates: RepairSecret derives thousands of
+// throwaway keys while searching single-edit variants of a secret, and locking
+// each one costs syscalls (and pins pages) for keys that are wiped immediately.
+// Callers must wipe the result with ZeroBytes; there is nothing to unlock.
+func DeriveKeysUnlocked(secret, fileSalt []byte) (encKey, macKey, commitKey []byte) {
+	return deriveKeys(secret, fileSalt, false)
+}
+
+// deriveKeys is the shared implementation; lock selects whether the resulting
+// keys are pinned with MlockBytes.
+func deriveKeys(secret, fileSalt []byte, lock bool) (encKey, macKey, commitKey []byte) {
 	r := hkdf.New(sha256.New, secret, fileSalt, []byte(format.FileKeyContext))
 	raw := make([]byte, 96)
 	if _, err := io.ReadFull(r, raw); err != nil {
 		return nil, nil, nil
 	}
-	return splitKeyTriple(raw)
+	return splitKeyTriple(raw, lock)
 }
 
 // splitKeyTriple splits a 96-byte raw key into three independent 32-byte keys
-// and wipes the intermediate buffer. All three are mlock'd.
-func splitKeyTriple(raw []byte) (encKey, macKey, commitKey []byte) {
+// and wipes the intermediate buffer. The keys are mlock'd when lock is true.
+func splitKeyTriple(raw []byte, lock bool) (encKey, macKey, commitKey []byte) {
 	encKey = make([]byte, 32)
 	macKey = make([]byte, 32)
 	commitKey = make([]byte, 32)
@@ -101,9 +117,11 @@ func splitKeyTriple(raw []byte) (encKey, macKey, commitKey []byte) {
 	copy(macKey, raw[32:64])
 	copy(commitKey, raw[64:96])
 	ZeroBytes(raw)
-	MlockBytes(encKey)
-	MlockBytes(macKey)
-	MlockBytes(commitKey)
+	if lock {
+		MlockBytes(encKey)
+		MlockBytes(macKey)
+		MlockBytes(commitKey)
+	}
 	return
 }
 

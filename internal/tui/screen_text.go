@@ -12,7 +12,12 @@ import (
 var textAreaStyle = lipgloss.NewStyle()
 
 // maxTextLength caps how much text can be entered on the text screens.
-const maxTextLength = 100_000
+//
+// It is a variable rather than a constant only so tests can lower it: pushing a
+// 100,000-character value through the textarea costs seconds per render, which
+// made the limit tests by far the slowest in the suite. Production code never
+// reassigns it.
+var maxTextLength = 100_000
 
 // confirmStyle highlights the discard-confirmation prompt on the text screen.
 var confirmStyle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("220"))
