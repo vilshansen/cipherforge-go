@@ -154,7 +154,7 @@ func runCLI(cfg params) {
 
 	// Resolve the secret. When the ciphertext is written to stdout the generated
 	// secret must not share that stream (see resolvePassword).
-	password, err := resolvePassword(cfg.Operation, cfg.Output == "-", cfg.SecretFile)
+	password, err := resolvePassword(cfg.Operation, cfg.Output == "-", cfg.SecretFile, cfg.Quiet)
 	if err != nil {
 		ui.PrintError(fmt.Sprintf("%v", err))
 		os.Exit(exitUsage)
@@ -492,7 +492,7 @@ func copyFileTo(w io.Writer, path string) error {
 // stdout (-o -). In that case the generated secret is written to stderr instead:
 // sharing one stream would leave the secret sitting next to the ciphertext it
 // protects, so anyone who captured the stream could decrypt it.
-func resolvePassword(operation string, ciphertextToStdout bool, secretFile string) ([]byte, error) {
+func resolvePassword(operation string, ciphertextToStdout bool, secretFile string, quiet bool) ([]byte, error) {
 	if operation == "encrypt" {
 		p, err := crypto.GenerateSecret()
 		if err != nil {
@@ -503,7 +503,11 @@ func resolvePassword(operation string, ciphertextToStdout bool, secretFile strin
 			secretDest = os.Stderr
 		}
 		fmt.Fprintf(secretDest, "%s\n", p)
-		fmt.Fprintf(os.Stderr, "cfo: Save this generated secret — it cannot be recovered.\n")
+		// The reminder is non-error output, so -q suppresses it. The secret
+		// itself is still emitted: it is the operation's result, not chatter.
+		if !quiet {
+			fmt.Fprintf(os.Stderr, "cfo: Save this generated secret — it cannot be recovered.\n")
+		}
 		return p, nil
 	}
 
