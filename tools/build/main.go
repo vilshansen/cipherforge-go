@@ -826,9 +826,15 @@ func fileSHA256(path string) (string, error) {
 // parent. The old shell script had this guard; the Go tool needs it too.
 func validateDistDir(root, dir string) error {
 	clean := filepath.Clean(dir)
-	switch clean {
-	case "", ".", "..", "/", string(filepath.Separator):
+	if clean == "" || clean == "." || clean == ".." {
 		return fmt.Errorf("-dist %q is not a safe output directory", dir)
+	}
+	// A path whose parent is itself is a filesystem root: "/" on Unix, `C:\` on
+	// Windows. Comparing against string(filepath.Separator) directly does not
+	// work, because on Unix that is the same literal as "/" and the switch case
+	// would be a duplicate.
+	if filepath.Dir(clean) == clean {
+		return fmt.Errorf("-dist %q is a filesystem root, not a safe output directory", dir)
 	}
 	abs, err := filepath.Abs(clean)
 	if err != nil {
