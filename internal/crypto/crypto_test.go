@@ -100,112 +100,25 @@ func TestMlockBytes(t *testing.T) {
 	}
 }
 
-/*
-func TestDeriveMasterKey(t *testing.T) {
-	password := []byte("test-password")
-	params := fastParams
-
-	mk := DeriveMasterKey(password, params)
-	if len(mk) != 32 {
-		t.Errorf("DeriveMasterKey length = %d, want 32", len(mk))
-	}
-
-	// Deterministic: same password + same params = same master key
-	mk2 := DeriveMasterKey(password, params)
-	if !bytes.Equal(mk, mk2) {
-		t.Error("DeriveMasterKey not deterministic")
-	}
-
-	// Different password = different master key
-	mk3 := DeriveMasterKey([]byte("different-password"), params)
-	if bytes.Equal(mk, mk3) {
-		t.Error("Different passwords should produce different master keys")
-	}
-
-	// Different params = different master key
-	diffParams := format.Argon2Params{Time: 2, Memory: 64 * 1024, Threads: 1}
-	mk4 := DeriveMasterKey(password, diffParams)
-	if bytes.Equal(mk, mk4) {
-		t.Error("Different Argon2 params should produce different master keys")
-	}
-}
-
-func TestDeriveKeysFromMaster(t *testing.T) {
-	password := []byte("test-password")
-	params := fastParams
-	masterKey := DeriveMasterKey(password, params)
-
-	salt := []byte("test-salt-12345678")
-	encKey, macKey := DeriveKeysFromMaster(masterKey, salt)
-
-	if len(encKey) != 32 {
-		t.Errorf("encKey length = %d, want 32", len(encKey))
-	}
-	if len(macKey) != 32 {
-		t.Errorf("macKey length = %d, want 32", len(macKey))
-	}
-
-	// The two keys must be different
-	if bytes.Equal(encKey, macKey) {
-		t.Error("encKey and macKey should be different")
-	}
-
-	// Deterministic
-	encKey2, macKey2 := DeriveKeysFromMaster(masterKey, salt)
-	if !bytes.Equal(encKey, encKey2) || !bytes.Equal(macKey, macKey2) {
-		t.Error("DeriveKeysFromMaster not deterministic")
-	}
-
-	// Different salt = different keys
-	encKey3, macKey3 := DeriveKeysFromMaster(masterKey, []byte("different-salt-1234"))
-	if bytes.Equal(encKey, encKey3) {
-		t.Error("Different salts should produce different encKeys")
-	}
-	if bytes.Equal(macKey, macKey3) {
-		t.Error("Different salts should produce different macKeys")
-	}
-}
-
-func TestV4KeyDerivationRoundTrip(t *testing.T) {
-	// Simulate the full v4 key derivation flow: encrypt side derives masterKey
-	// + per-file keys, then decrypt side independently does the same and
-	// should arrive at identical keys.
-	password := []byte("test-password")
-	params := fastParams
-	salt := []byte("0123456789abcdef") // 16 bytes
-
-	// Encrypt side
-	mkEnc := DeriveMasterKey(password, params)
-	encKeyEnc, macKeyEnc := DeriveKeysFromMaster(mkEnc, salt)
-
-	// Decrypt side (independent derivation)
-	mkDec := DeriveMasterKey(password, params)
-	encKeyDec, macKeyDec := DeriveKeysFromMaster(mkDec, salt)
-
-	if !bytes.Equal(encKeyEnc, encKeyDec) {
-		t.Error("encKey mismatch between encrypt and decrypt sides")
-	}
-	if !bytes.Equal(macKeyEnc, macKeyDec) {
-		t.Error("macKey mismatch between encrypt and decrypt sides")
-	}
-}
-
-}
-*/
-
 func TestDeriveKeys(t *testing.T) {
 	secret := []byte("generated-secret")
 	salt := []byte("test-salt-12345678")
-	encKey, macKey := DeriveKeys(secret, salt)
-	if len(encKey) != 32 || len(macKey) != 32 {
+
+	encKey, macKey, commitKey := DeriveKeys(secret, salt)
+	if len(encKey) != 32 || len(macKey) != 32 || len(commitKey) != 32 {
 		t.Fatal("derived keys must be 32 bytes")
 	}
-	encKey2, macKey2 := DeriveKeys(secret, salt)
-	if !bytes.Equal(encKey, encKey2) || !bytes.Equal(macKey, macKey2) {
+	if bytes.Equal(encKey, macKey) || bytes.Equal(encKey, commitKey) || bytes.Equal(macKey, commitKey) {
+		t.Fatal("the three derived keys must be distinct")
+	}
+
+	encKey2, macKey2, commitKey2 := DeriveKeys(secret, salt)
+	if !bytes.Equal(encKey, encKey2) || !bytes.Equal(macKey, macKey2) || !bytes.Equal(commitKey, commitKey2) {
 		t.Fatal("DeriveKeys not deterministic")
 	}
-	encKey3, macKey3 := DeriveKeys(secret, []byte("different-salt-1234"))
-	if bytes.Equal(encKey, encKey3) || bytes.Equal(macKey, macKey3) {
+
+	encKey3, macKey3, commitKey3 := DeriveKeys(secret, []byte("different-salt-1234"))
+	if bytes.Equal(encKey, encKey3) || bytes.Equal(macKey, macKey3) || bytes.Equal(commitKey, commitKey3) {
 		t.Fatal("different salts must produce different keys")
 	}
 }
@@ -288,4 +201,27 @@ func TestGenerateSecretIsGroupedPoolCharacters(t *testing.T) {
 	if bytes.Equal(secret, other) {
 		t.Error("GenerateSecret() should produce a different secret each call")
 	}
+}
+
+// TestWipeKeyZeroesBytes pins the observable part of WipeKey: the buffer is
+// zeroed. The unlock half is best-effort and not observable from Go, but it must
+// not panic or corrupt the buffer on a slice that was never locked.
+func TestWipeKeyZeroesBytes(t *testing.T) {
+	b := []byte("secret-key-material")
+	MlockBytes(b)
+	WipeKey(b)
+	for i, v := range b {
+		if v != 0 {
+			t.Fatalf("byte %d = %d after WipeKey, want 0", i, v)
+		}
+	}
+
+	// A slice that was never locked (and an empty slice) must be safe too.
+	unlocked := []byte("unlocked")
+	WipeKey(unlocked)
+	if unlocked[0] != 0 {
+		t.Fatal("WipeKey did not zero an unlocked slice")
+	}
+	WipeKey(nil)
+	WipeKey([]byte{})
 }

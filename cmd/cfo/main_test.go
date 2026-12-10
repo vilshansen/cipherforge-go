@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -65,6 +66,45 @@ func TestGetParameters(t *testing.T) {
 		{
 			name:    "-p removed",
 			args:    []string{"cfo", "-e", "test.txt", "-p", "mysecret"},
+			wantErr: true,
+		},
+		{
+			// An empty argument (typically an unset shell variable) used to
+			// panic with "index out of range" instead of reporting a usage error.
+			name:    "empty input argument",
+			args:    []string{"cfo", "-e", ""},
+			wantErr: true,
+		},
+		{
+			name:    "empty output argument",
+			args:    []string{"cfo", "-e", "test.txt", "-o", ""},
+			wantErr: true,
+		},
+		{
+			name:    "empty decrypt argument",
+			args:    []string{"cfo", "-d", ""},
+			wantErr: true,
+		},
+		{
+			name:      "decrypt with secret file",
+			args:      []string{"cfo", "-d", "test.txt.cfo", "-s", "secret.txt"},
+			wantOp:    "decrypt",
+			wantFiles: []string{"test.txt.cfo"},
+			wantErr:   false,
+		},
+		{
+			name:    "secret file with encrypt",
+			args:    []string{"cfo", "-e", "test.txt", "-s", "secret.txt"},
+			wantErr: true,
+		},
+		{
+			name:    "duplicate secret file",
+			args:    []string{"cfo", "-d", "a.cfo", "-s", "s1", "-s", "s2"},
+			wantErr: true,
+		},
+		{
+			name:    "secret file missing value",
+			args:    []string{"cfo", "-d", "a.cfo", "-s"},
 			wantErr: true,
 		},
 		{
@@ -406,7 +446,7 @@ func resolvePasswordCaptured(t *testing.T, ciphertextToStdout bool) (secret, std
 	origOut, origErr := os.Stdout, os.Stderr
 	os.Stdout, os.Stderr = outW, errW
 
-	secret, resolveErr := resolvePassword("encrypt", ciphertextToStdout)
+	secret, resolveErr := resolvePassword("encrypt", ciphertextToStdout, "")
 
 	os.Stdout, os.Stderr = origOut, origErr
 	outW.Close()
@@ -467,7 +507,7 @@ func TestDecryptToStdoutEmitsNothingOnLateSegmentFailure(t *testing.T) {
 // TestDecryptToStdoutEmitsFullPlaintextOnSuccess guards against over-correcting:
 // an intact multi-segment file must still stream completely to stdout.
 func TestDecryptToStdoutEmitsFullPlaintextOnSuccess(t *testing.T) {
-	secret := []byte("stdout-staging-success-secret")
+	secret := []byte("stdout-staging-success-secret-0123456789")
 	plaintext := bytes.Repeat([]byte("B"), format.SegmentSize+4096) // two segments
 
 	cipherPath := encryptForTest(t, plaintext, secret)
@@ -573,6 +613,42 @@ func TestDecryptFileRepairsSingleCharacterSecretTypo(t *testing.T) {
 	}
 }
 
+// TestDecryptFileQuietSuppressesCorrectedSecret covers -q: the correction still
+// happens and the plaintext is still produced, but nothing secret reaches
+// stderr — which is routinely captured into logs and CI transcripts.
+func TestDecryptFileQuietSuppressesCorrectedSecret(t *testing.T) {
+	secret := []byte("8oEmo-Qhvn6-u9gK3-pweUY-ZrTuJ-ZJtvz-U6WiU-B87Tj-AxH3k")
+	plaintext := []byte("quiet correction")
+	cipherPath := encryptForTest(t, plaintext, secret)
+
+	// One character wrong: the final "k" typed as "q".
+	typo := []byte("8oEmo-Qhvn6-u9gK3-pweUY-ZrTuJ-ZJtvz-U6WiU-B87Tj-AxH3q")
+	outPath := filepath.Join(t.TempDir(), "quiet.bin")
+
+	var decryptErr error
+	stderrBytes := captureStderr(t, func() {
+		decryptErr = decryptFile(cipherPath, outPath, typo, true /* quiet */, false, false)
+	})
+
+	if decryptErr != nil {
+		t.Fatalf("quiet decryption with a one-character typo = %v, want success", decryptErr)
+	}
+	if bytes.Contains(stderrBytes, secret) {
+		t.Errorf("quiet mode leaked the corrected secret on stderr: %q", stderrBytes)
+	}
+	if bytes.Contains(stderrBytes, []byte("corrected secret")) {
+		t.Errorf("quiet mode printed a correction notice: %q", stderrBytes)
+	}
+
+	got, err := os.ReadFile(outPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, plaintext) {
+		t.Errorf("decrypted %q, want %q", got, plaintext)
+	}
+}
+
 // TestDecryptFileLeavesAnUnrecoverableSecretAlone guards the other side: when no
 // nearby variant authenticates, the original failure is reported and no output
 // file is produced.
@@ -623,4 +699,95 @@ func captureStderr(t *testing.T, fn func()) []byte {
 	os.Stderr = orig
 	w.Close()
 	return <-done
+}
+
+// TestExitCodeFor pins the mapping scripts depend on: usage errors, wrong
+// secrets, and damaged files are distinguishable by exit status alone.
+func TestExitCodeFor(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+		want int
+	}{
+		{"nil", nil, exitOK},
+		{"authentication", cipherforge.ErrAuthenticationFailed, exitAuthFailed},
+		{"commitment", cipherforge.ErrKeyCommitmentFailed, exitAuthFailed},
+		{"wrapped authentication", fmt.Errorf("decrypt: %w", cipherforge.ErrAuthenticationFailed), exitAuthFailed},
+		{"invalid format", cipherforge.ErrInvalidFormat, exitInvalidFile},
+		{"wrapped invalid format", fmt.Errorf("x: %w", cipherforge.ErrInvalidFormat), exitInvalidFile},
+		{"weak secret", cipherforge.ErrWeakSecret, exitUsage},
+		{"generic", errors.New("boom"), exitUsage},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := exitCodeFor(tc.err); got != tc.want {
+				t.Fatalf("exitCodeFor(%v) = %d, want %d", tc.err, got, tc.want)
+			}
+		})
+	}
+}
+
+// TestResolvePasswordFromSecretFile covers -s/--secret-file: the secret is read
+// byte-for-byte from the file with only the trailing newline stripped.
+func TestResolvePasswordFromSecretFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "secret.txt")
+	want := "8oEmo-Qhvn6-u9gK3-pweUY-ZrTuJ-ZJtvz-U6WiU-B87Tj-AxH3k"
+	if err := os.WriteFile(path, []byte(want+"\r\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := resolvePassword("decrypt", false, path)
+	if err != nil {
+		t.Fatalf("resolvePassword = %v, want success", err)
+	}
+	if string(got) != want {
+		t.Fatalf("secret = %q, want %q", got, want)
+	}
+}
+
+func TestResolvePasswordRejectsEmptySecretFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "empty.txt")
+	if err := os.WriteFile(path, []byte("\r\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := resolvePassword("decrypt", false, path); err == nil {
+		t.Fatal("expected an empty secret file to be rejected")
+	}
+}
+
+func TestResolvePasswordReportsMissingSecretFile(t *testing.T) {
+	_, err := resolvePassword("decrypt", false, filepath.Join(t.TempDir(), "absent.txt"))
+	if err == nil {
+		t.Fatal("expected a missing secret file to be reported")
+	}
+}
+
+// TestDecryptWithSecretFileRoundTrips exercises the flag end to end rather than
+// just the resolver.
+func TestDecryptWithSecretFileRoundTrips(t *testing.T) {
+	secret := []byte("8oEmo-Qhvn6-u9gK3-pweUY-ZrTuJ-ZJtvz-U6WiU-B87Tj-AxH3k")
+	plaintext := []byte("secret-file round trip")
+	cipherPath := encryptForTest(t, plaintext, secret)
+
+	secretPath := filepath.Join(t.TempDir(), "secret.txt")
+	if err := os.WriteFile(secretPath, append(append([]byte(nil), secret...), '\n'), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	outPath := filepath.Join(t.TempDir(), "out.bin")
+
+	got, err := resolvePassword("decrypt", false, secretPath)
+	if err != nil {
+		t.Fatalf("resolvePassword: %v", err)
+	}
+	if err := decryptFile(cipherPath, outPath, got, true, false, false); err != nil {
+		t.Fatalf("decryptFile: %v", err)
+	}
+	onDisk, err := os.ReadFile(outPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(onDisk, plaintext) {
+		t.Fatalf("decrypted %q, want %q", onDisk, plaintext)
+	}
 }

@@ -33,6 +33,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/vilshansen/cipherforge-go/internal/armor"
@@ -50,8 +51,32 @@ import (
 // If not set, they default to "dev" and "none" respectively.
 // This is Go's equivalent of Maven's resource filtering or Gradle's
 // processResources to inject build metadata.
-var Version = "7.2.3"
+var Version = "8.0.0"
 var GitCommit = "none"
+
+// Exit codes. Scripts need to tell "wrong secret" from "damaged file" without
+// parsing stderr, so the two failure classes are distinct.
+const (
+	exitOK          = 0 // success
+	exitUsage       = 1 // bad arguments, I/O failure, anything unexpected
+	exitAuthFailed  = 2 // the secret did not authenticate the file
+	exitInvalidFile = 3 // not a .cfo file, wrong version, corrupt or tampered
+)
+
+// exitCodeFor maps an error to the process exit code its class deserves.
+func exitCodeFor(err error) int {
+	switch {
+	case err == nil:
+		return exitOK
+	case errors.Is(err, cipherforge.ErrAuthenticationFailed),
+		errors.Is(err, cipherforge.ErrKeyCommitmentFailed):
+		return exitAuthFailed
+	case errors.Is(err, cipherforge.ErrInvalidFormat):
+		return exitInvalidFile
+	default:
+		return exitUsage
+	}
+}
 
 // init wires the application version into the ASCII-armor Version header so
 // armored output identifies the emitting app version, mirroring GPG's armor.
@@ -129,14 +154,17 @@ func runCLI(cfg params) {
 
 	// Resolve the secret. When the ciphertext is written to stdout the generated
 	// secret must not share that stream (see resolvePassword).
-	password, err := resolvePassword(cfg.Operation, cfg.Output == "-")
+	password, err := resolvePassword(cfg.Operation, cfg.Output == "-", cfg.SecretFile)
 	if err != nil {
 		ui.PrintError(fmt.Sprintf("%v", err))
-		os.Exit(1)
+		os.Exit(exitUsage)
 	}
 	defer crypto.ZeroBytes(password)
 
+	// Process every input, remembering the most specific failure so the exit
+	// code reflects what actually went wrong.
 	var hasErrors bool
+	worst := exitOK
 	for _, inputFile := range inputFiles {
 		outputFile := cfg.Output
 		if outputFile == "" {
@@ -144,11 +172,14 @@ func runCLI(cfg params) {
 		}
 		if err := processFile(cfg.Operation, inputFile, outputFile, password, cfg.Quiet, cfg.Force, cfg.Base64); err != nil {
 			ui.PrintError(fmt.Sprintf("Failed to process %s: %v", inputFile, err))
+			if code := exitCodeFor(err); code > worst {
+				worst = code
+			}
 			hasErrors = true
 		}
 	}
 	if hasErrors {
-		os.Exit(1)
+		os.Exit(worst)
 	}
 }
 
@@ -263,11 +294,18 @@ func encryptFile(inputFile, outputFile string, password []byte, quiet, force, ba
 	}
 
 	if err == nil {
+		if outputFile != "-" {
+			// Durability before the rename: otherwise a crash can leave the
+			// final name pointing at a file whose data never reached disk.
+			if serr := out.Sync(); serr != nil {
+				return serr
+			}
+		}
 		succeeded = true
 		if outputFile != "-" {
 			out.Close() // Must close before rename on Windows
 			if rerr := publishOutput(writePath, outputFile, force); rerr != nil {
-				os.Remove(writePath)
+				os.Remove(writePath) // ciphertext only, nothing secret to wipe
 				return rerr
 			}
 		}
@@ -295,17 +333,14 @@ func decryptFile(inputFile, outputFile string, password []byte, quiet, force, ba
 	}
 	defer in.Close()
 
-	// If base64, read the entire file, decode it into memory, and wrap in a
-	// seekable Reader so the Decrypter can seek to the trailer.
+	// If base64, decode the armored text into memory and wrap it in a seekable
+	// Reader so the Decrypter can seek to the trailer. DecodeReader bounds how
+	// much it will buffer, so a huge attacker-supplied message cannot exhaust
+	// memory before any authentication happens.
 	var reader io.ReadSeeker
 	if base64 {
-		raw, err := io.ReadAll(in)
-		if err != nil {
-			return fmt.Errorf("reading base64 input: %w", err)
-		}
-		in.Close() // Done with the file; raw data is in memory.
-
-		decoded, err := armor.DecodeBytes(raw)
+		decoded, err := armor.DecodeReader(in)
+		in.Close() // Done with the file; the decoded bytes are in memory.
 		if err != nil {
 			return fmt.Errorf("decoding base64 input: %w", err)
 		}
@@ -336,11 +371,13 @@ func decryptFile(inputFile, outputFile string, password []byte, quiet, force, ba
 	writePath := out.Name()
 
 	// Automatic cleanup unless the staged plaintext was successfully published.
+	// The staged file holds plaintext, so it is overwritten before removal:
+	// unlinking alone leaves the bytes recoverable on disk.
 	published := false
 	defer func() {
 		if !published {
 			out.Close()
-			os.Remove(writePath)
+			_ = publish.WipeAndRemove(writePath)
 		}
 	}()
 
@@ -357,10 +394,16 @@ func decryptFile(inputFile, outputFile string, password []byte, quiet, force, ba
 	// it reproduces a 256-bit tag — so continuing with it is safe.
 	if err != nil && cipherforge.IsSecretError(err) {
 		if corrected, rerr := cipherforge.RepairSecret(reader, password); rerr == nil {
-			ui.PrintWarning(fmt.Sprintf(
-				"The supplied secret did not authenticate %s, but a single-edit correction does. "+
-					"Update your stored copy.", filepath.Base(inputFile)))
-			fmt.Fprintf(os.Stderr, "cfo: corrected secret: %s\n", corrected)
+			// A corrected secret is a secret, and stderr is routinely captured
+			// into logs and CI transcripts. -q means "no non-error output", so
+			// honour it here too: the file still decrypts, the secret stays out
+			// of the log.
+			if !quiet {
+				ui.PrintWarning(fmt.Sprintf(
+					"The supplied secret did not authenticate %s, but a single-edit correction does. "+
+						"Update your stored copy.", filepath.Base(inputFile)))
+				fmt.Fprintf(os.Stderr, "cfo: corrected secret: %s\n", corrected)
+			}
 			defer crypto.ZeroBytes(corrected)
 
 			// Rewind both sides: the search moved the input, and the failed attempt
@@ -384,9 +427,14 @@ func decryptFile(inputFile, outputFile string, password []byte, quiet, force, ba
 		return err
 	}
 
-	// The entire payload authenticated. Close the staged file before publishing
-	// it: the copy and the rename both read it back, and Windows will not rename
-	// a file that is still open.
+	// The entire payload authenticated. Flush the staged plaintext to disk
+	// before publishing: without the sync the rename can be durable while the
+	// data is not, and a crash would then expose a truncated file under the
+	// final name. Close before publishing too, because the copy and the rename
+	// both read the file back and Windows will not rename an open file.
+	if serr := out.Sync(); serr != nil {
+		return serr
+	}
 	if err := out.Close(); err != nil {
 		return err
 	}
@@ -396,7 +444,7 @@ func decryptFile(inputFile, outputFile string, password []byte, quiet, force, ba
 		if err := copyFileTo(os.Stdout, writePath); err != nil {
 			return err
 		}
-		os.Remove(writePath)
+		_ = publish.WipeAndRemove(writePath)
 		published = true
 		return nil
 	}
@@ -436,13 +484,15 @@ func copyFileTo(w io.Writer, path string) error {
 	return err
 }
 
-// resolvePassword generates a secret for encryption or prompts for one during decryption.
+// resolvePassword generates a secret for encryption or obtains one for
+// decryption: from a file when -s/--secret-file was given, otherwise from the
+// terminal or piped stdin.
 //
 // ciphertextToStdout reports whether the encrypted output is itself destined for
 // stdout (-o -). In that case the generated secret is written to stderr instead:
 // sharing one stream would leave the secret sitting next to the ciphertext it
 // protects, so anyone who captured the stream could decrypt it.
-func resolvePassword(operation string, ciphertextToStdout bool) ([]byte, error) {
+func resolvePassword(operation string, ciphertextToStdout bool, secretFile string) ([]byte, error) {
 	if operation == "encrypt" {
 		p, err := crypto.GenerateSecret()
 		if err != nil {
@@ -457,6 +507,12 @@ func resolvePassword(operation string, ciphertextToStdout bool) ([]byte, error) 
 		return p, nil
 	}
 
+	// "-" means "read it the usual way": for decryption that is the terminal
+	// prompt, or a plain line from piped stdin.
+	if secretFile != "" && secretFile != "-" {
+		return readSecretFile(secretFile)
+	}
+
 	for {
 		p, err := ui.ReadPasswordStarred("Enter generated secret for decryption: ")
 		if err != nil {
@@ -467,6 +523,37 @@ func resolvePassword(operation string, ciphertextToStdout bool) ([]byte, error) 
 		}
 		ui.PrintError("Generated secret cannot be empty")
 	}
+}
+
+// readSecretFile reads a secret from a file rather than the terminal, keeping it
+// out of shell history and out of the terminal's scrollback.
+//
+// Trailing CR/LF is stripped (text editors add it); nothing else is trimmed, so
+// a secret is used byte-for-byte as stored. The raw read buffer is wiped before
+// returning, and the returned slice is locked.
+func readSecretFile(path string) ([]byte, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, fmt.Errorf("reading secret file: %w", err)
+	}
+	if runtime.GOOS != "windows" && info.Mode().Perm()&0o077 != 0 {
+		ui.PrintWarning(fmt.Sprintf("secret file %q is readable by other users; chmod 600 it", path))
+	}
+
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("reading secret file: %w", err)
+	}
+	trimmed := bytes.TrimRight(raw, "\r\n")
+	if len(trimmed) == 0 {
+		crypto.ZeroBytes(raw)
+		return nil, fmt.Errorf("secret file %q is empty", path)
+	}
+
+	secret := append([]byte(nil), trimmed...)
+	crypto.ZeroBytes(raw)
+	crypto.MlockBytes(secret)
+	return secret, nil
 }
 
 // expandInputPaths expands glob patterns into concrete file paths.
@@ -519,6 +606,9 @@ func showHelp() {
 	fmt.Println("  -e                Encrypt — each input file produces <name>.cfo")
 	fmt.Println("  -d                Decrypt — each .cfo file produces its original name")
 	fmt.Println("  -o <file>         Output filename (use - for stdout)")
+	fmt.Println("  -s, --secret-file <file>")
+	fmt.Println("                    Decrypt: read the secret from a file instead of the")
+	fmt.Println("                    terminal (keeps it out of shell history and scrollback)")
 	fmt.Println("  -b, --base64      Wrap encrypted output in base64 armor (BEGIN/END markers,")
 	fmt.Println("                    68-char lines) for easy copy/paste; also accepts armored")
 	fmt.Println("                    input for decryption")
@@ -537,7 +627,14 @@ func showHelp() {
 	fmt.Println("  cfo -e secret.txt --base64         Encrypt to armored base64 .cfo output")
 	fmt.Println("  echo 'Hello' | cfo -e -o out.cfo   Encrypt from stdin")
 	fmt.Println("  cfo -d file.cfo -o -               Decrypt to stdout")
+	fmt.Println("  cfo -d file.cfo -s secret.txt      Decrypt using a secret stored in a file")
 	fmt.Println("  cfo                                 Launch the terminal UI (no flags)")
+
+	fmt.Println("\nExit codes:")
+	fmt.Println("  0  success")
+	fmt.Println("  1  usage or I/O error")
+	fmt.Println("  2  the secret did not authenticate the file")
+	fmt.Println("  3  not a valid .cfo file, unsupported version, or corrupt/tampered data")
 
 	fmt.Println("\nNotes:")
 	fmt.Println("  The generated secret is 45 characters shown in dash-separated groups of")
@@ -545,8 +642,11 @@ func showHelp() {
 	fmt.Println("  With -o -, the generated secret is written to stderr so that it never")
 	fmt.Println("  shares the stdout stream that carries the ciphertext.")
 	fmt.Println("  Keys are derived per file with HKDF-SHA256; there is no password KDF to tune.")
-	fmt.Println("  The .cfo file reveals the original filename and approximate plaintext size")
-	fmt.Println("  but does not hide the existence of encrypted data.")
+	fmt.Println("  The .cfo file reveals the exact plaintext size and the segment count, and it")
+	fmt.Println("  does not hide the existence of encrypted data. The original filename is not")
+	fmt.Println("  stored inside the file; it is visible only because .cfo is appended to it.")
+	fmt.Println("  Anyone holding the secret can decrypt and forge files: the format proves")
+	fmt.Println("  integrity, not who created a file.")
 	fmt.Println("  File format details: see FILEFORMAT.MD")
 	fmt.Println()
 }

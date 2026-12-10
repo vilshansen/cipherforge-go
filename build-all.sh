@@ -22,7 +22,7 @@ else
     GIT_COMMIT="unknown"
 fi
 
-VERSION="${VERSION:-7.2.3}"
+VERSION="${VERSION:-8.0.0}"
 
 SOURCE_FILE="./cmd/cfo/"
 

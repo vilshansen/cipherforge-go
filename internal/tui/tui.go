@@ -206,6 +206,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case progressTickMsg:
 		return m.handleProgressTick(msg)
+
+	case clipboardExpiredMsg:
+		// The deferred clear ran. Only touch the flags: if the clipboard had
+		// already been replaced, clearClipboardAfter reports cleared=false and
+		// the "copied" state stays as it was.
+		if msg.cleared {
+			m.results.copiedPwd = false
+			m.results.clipboardCleared = true
+		}
+		return m, nil
 	}
 
 	// Delegate to the active screen.

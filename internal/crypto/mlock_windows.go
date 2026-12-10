@@ -40,3 +40,18 @@ func MlockBytes(b []byte) {
 	}
 	_ = windows.VirtualLock(uintptr(unsafe.Pointer(&b[0])), uintptr(len(b)))
 }
+
+// MunlockBytes releases a page lock taken by MlockBytes so the pages may be
+// paged out again. Failure is non-fatal and deliberately ignored for the same
+// reason MlockBytes ignores its error: this is defense in depth, not a
+// security boundary.
+//
+// VirtualUnlock operates on whole pages, so unlocking a small slice releases
+// the page that contains it. Go's allocator may pack unrelated data into that
+// page; releasing the lock does not leak anything, it only stops pinning it.
+func MunlockBytes(b []byte) {
+	if len(b) == 0 {
+		return
+	}
+	_ = windows.VirtualUnlock(uintptr(unsafe.Pointer(&b[0])), uintptr(len(b)))
+}

@@ -35,3 +35,19 @@ import "golang.org/x/sys/unix"
 func MlockBytes(b []byte) {
 	_ = unix.Mlock(b)
 }
+
+// MunlockBytes releases a page lock taken by MlockBytes so the pages may be
+// paged out again. Failure is non-fatal and deliberately ignored for the same
+// reason MlockBytes ignores its error: this is defense in depth, not a
+// security boundary.
+//
+// Without this, every key derived during a process's lifetime (including each
+// candidate tested by RepairSecret) leaves its page pinned. On Linux the
+// default RLIMIT_MEMLOCK is small enough that the locks are often never taken
+// in the first place; the unlock is harmless in that case.
+func MunlockBytes(b []byte) {
+	if len(b) == 0 {
+		return
+	}
+	_ = unix.Munlock(b)
+}

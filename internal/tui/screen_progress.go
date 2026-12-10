@@ -210,12 +210,8 @@ func runDecrypt(inputFile, outputFile string, password []byte, base64, force boo
 
 	var reader io.ReadSeeker = in
 	if base64 {
-		raw, err := io.ReadAll(in)
-		in.Close() // done with file; raw data is in memory
-		if err != nil {
-			return "", fmt.Errorf("read base64 input: %w", err)
-		}
-		decoded, err := armor.DecodeBytes(raw)
+		decoded, err := armor.DecodeReader(in)
+		in.Close() // done with file; the decoded bytes are in memory
 		if err != nil {
 			return "", fmt.Errorf("decode base64: %w", err)
 		}
@@ -226,7 +222,8 @@ func runDecrypt(inputFile, outputFile string, password []byte, base64, force boo
 
 	// Always write to a temporary file in the destination directory and
 	// atomically rename it into place on success, so a failed or interrupted
-	// decryption never leaves partial plaintext at the final path.
+	// decryption never leaves partial plaintext at the final path. The staged
+	// file holds plaintext, so failures overwrite it before removing it.
 	succeeded := false
 	out, err := os.CreateTemp(filepath.Dir(outputFile), ".cfo-decrypt-*")
 	if err != nil {
@@ -236,7 +233,7 @@ func runDecrypt(inputFile, outputFile string, password []byte, base64, force boo
 	defer func() {
 		out.Close()
 		if !succeeded {
-			os.Remove(writePath)
+			_ = publish.WipeAndRemove(writePath)
 		}
 	}()
 
@@ -276,12 +273,16 @@ func runDecrypt(inputFile, outputFile string, password []byte, base64, force boo
 	}
 
 	if err == nil {
+		// Flush before the rename so a crash cannot publish a truncated file.
+		if serr := out.Sync(); serr != nil {
+			return corrected, serr
+		}
 		succeeded = true
 		// Close before publishing: the rename reads the file back, and Windows
 		// will not rename a file that is still open.
 		out.Close()
 		if rerr := publishOutput(writePath, outputFile, force); rerr != nil {
-			os.Remove(writePath)
+			os.Remove(writePath) // ciphertext only
 			return corrected, rerr
 		}
 	}
@@ -308,6 +309,9 @@ func runTextEncrypt(plaintext string, password []byte, ch chan<- progressTickMsg
 }
 
 func runTextDecrypt(b64input string, password []byte, ch chan<- progressTickMsg) (string, string, error) {
+	if len(b64input) > armor.MaxInputSize {
+		return "", "", fmt.Errorf("armored input exceeds the %d MiB limit", armor.MaxInputSize>>20)
+	}
 	raw, err := armor.DecodeString(b64input)
 	if err != nil {
 		return "", "", fmt.Errorf("invalid base64 input: %w", err)

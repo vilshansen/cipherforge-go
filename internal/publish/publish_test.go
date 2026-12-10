@@ -1,6 +1,7 @@
 package publish
 
 import (
+	"bytes"
 	"errors"
 	"io/fs"
 	"os"
@@ -136,5 +137,37 @@ func TestPublishReportsNonExistenceErrors(t *testing.T) {
 	}
 	if errors.Is(err, ErrExists) {
 		t.Errorf("Publish = %v, must not be reported as ErrExists", err)
+	}
+}
+
+// TestWipeAndRemoveDeletesStagedPlaintext covers the cleanup helper used on
+// failure paths: the staging file must be gone afterwards, with no error.
+func TestWipeAndRemoveDeletesStagedPlaintext(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, ".cfo-decrypt-staged")
+	if err := os.WriteFile(path, bytes.Repeat([]byte("secret plaintext"), 1024), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := WipeAndRemove(path); err != nil {
+		t.Fatalf("WipeAndRemove = %v, want success", err)
+	}
+	if _, err := os.Lstat(path); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("staged file still present after WipeAndRemove (err = %v)", err)
+	}
+}
+
+// TestWipeAndRemoveOnMissingFileIsHarmless pins the failure-path contract: the
+// caller is already handling an error, so cleanup must not panic and must leave
+// nothing behind.
+func TestWipeAndRemoveOnMissingFileIsHarmless(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "never-existed")
+
+	err := WipeAndRemove(path)
+	if err == nil {
+		t.Log("WipeAndRemove reported no error for a missing file")
+	}
+	if _, statErr := os.Lstat(path); !errors.Is(statErr, fs.ErrNotExist) {
+		t.Errorf("path exists after WipeAndRemove (err = %v)", statErr)
 	}
 }

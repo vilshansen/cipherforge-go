@@ -1,5 +1,93 @@
 # Changelog
 
+## v8.0.0 (unreleased)
+
+### Breaking
+
+- **File format v8; v7 files are not readable.** The version byte is checked
+  before any key derivation, so a v7 archive is rejected as an invalid format
+  (exit code 3) rather than guessed at. There is no dual-format path: keep a
+  v7.2.3 binary or re-encrypt old archives.
+- **`NewEncrypterWithParams` with non-nil parameters now fails.** A v6 caller
+  passing Argon2id parameters received no error and no KDF at all; `Encrypt` now
+  returns `ErrParamsUnsupported`. The function is deprecated in favour of
+  `NewEncrypter`.
+- **`Encrypter.Encrypt` rejects secrets shorter than 32 bytes** with
+  `ErrWeakSecret`. File keys come from HKDF, which does not stretch a passphrase.
+  The `cfo` CLI always generates a 262-bit secret, so it is unaffected.
+- **Exit codes are now distinct.** 1 remains usage/I-O, 2 means the secret did
+  not authenticate the file, 3 means the file is not a valid `.cfo` or is
+  corrupt/tampered. Scripts that treated every failure as 1 still work; scripts
+  that want the distinction can now use it.
+
+### Added
+
+- **`-s/--secret-file <file>`** reads the decryption secret from a file, keeping
+  it out of shell history and terminal scrollback. Trailing CR/LF is stripped;
+  everything else is used byte-for-byte. On Unix a warning is printed if the file
+  is readable by other users.
+- **Clipboard auto-clear in the TUI.** A copied secret is removed from the
+  clipboard after 30 seconds, but only if the clipboard still holds that exact
+  secret — a later, unrelated copy is never overwritten.
+- **Dedicated commitment key.** v8 derives 96 bytes from HKDF and uses
+  `commitKey` (bytes 64:96) for the key-commitment tag, so it no longer
+  publishes a MAC under the AES-GCM key.
+- **AAD binds the file salt.** Segment AAD is now
+  `index || plaintextLength || salt` (32 bytes), tying each segment to its file.
+- **CI pipeline** (`.github/workflows/ci.yml`): build/vet/test on Linux and
+  Windows, gofmt check, `govulncheck`, 30-second fuzz runs for `FuzzDecrypt` and
+  `FuzzRepairSecret`, and a reproducibility job that builds twice and compares
+  hashes.
+- **Fuzz targets** `FuzzDecrypt` and `FuzzRepairSecret`, with valid-file seeds.
+
+### Security
+
+- `-q/--quiet` now suppresses the corrected-secret notice, which previously put
+  a bearer credential into logs and CI transcripts even in quiet mode.
+- Armored input is bounded at 256 MiB before decoding (`armor.DecodeReader`), so
+  an oversized message can no longer exhaust memory before authentication.
+- Staged plaintext is overwritten before removal (`publish.WipeAndRemove`), and
+  published files are `fsync`ed before the atomic rename so a crash cannot leave
+  a truncated file under the final name.
+- The decoder enforces AES-GCM's per-key invocation bound (`MaxSegments`, 2^32);
+  the encoder applies the same ceiling.
+
+### Fixed
+
+- **An empty command-line argument no longer panics.** `cfo -e ""` (an unset
+  shell variable) crashed with `index out of range [0] with length 0`; it is now
+  a usage error.
+- **Derived keys release their page locks.** `crypto.WipeKey` zeroes a key and
+  calls `munlock`/`VirtualUnlock`; previously every derived key left its page
+  pinned for the process lifetime, including each candidate tested by a
+  `RepairSecret` search.
+- **`macKey` is wiped on every `Encrypt` error path**, not just on success, and
+  plaintext segment buffers are wiped after use.
+
+### Documentation
+
+- Removed ~130 lines of dead Argon2id code and the unused `MaxArgon2*` constants
+  from `internal/format`, and corrected the `HeaderSize` comment (35 bytes, not
+  47).
+- `FILEFORMAT.MD` and `CRYPTODESIGN.MD` specify v8: 96-byte derivation, the
+  three keys, the salted AAD, the v8/v3 context strings, and the clean break from
+  v7.
+- `README.MD` documents exit codes, `-s/--secret-file`, clipboard auto-clear, the
+  exact plaintext-size leak, and that integrity is not provenance and there is no
+  rollback protection.
+
+### Tests
+
+- Added a crafted-file mutation suite (`pkg/cipherforge/crafted_test.go`)
+  covering segment reordering, duplication, splicing, truncation, header
+  substitution, trailer tampering, key-commitment tampering, appended bytes, the
+  segment-count bound and the salted AAD, plus a seeded single-bit-flip sweep
+  asserting the decoder never panics and never accepts a modified file.
+- Added regressions for the empty-argument panic, quiet-mode secret suppression,
+  the secret-length floor, the deprecated constructor, bounded armor decoding,
+  staged-plaintext cleanup, exit-code mapping, `--secret-file`, v7 rejection and
+  clipboard auto-clear semantics.
+
 ## v7.2.3 (2026-09-13)
 
 ### Fixed
