@@ -54,8 +54,12 @@ cipherforge-go/
 ├── ARCHITECTURE.MD      # This file
 ├── README.MD
 ├── CHANGELOG.md
-├── build-all.ps1        # Windows build script
-└── build-all.sh         # Unix build script
+├── build-all.ps1        # Windows entry point (thin wrapper)
+├── build-all.sh         # Unix entry point (thin wrapper)
+├── tools/build/         # the build tool: one implementation, all platforms
+│   ├── main.go          # flags, tests, cross-compile, packaging
+│   └── integration.go   # end-to-end CLI suite (replaces test/test.sh)
+└── test/lipsum.sh       # sample-text generator
 ```
 
 ## Layered Architecture
@@ -273,19 +277,37 @@ single statically-linked executable.
 
 ## Build System
 
-Two build scripts produce binaries for 8 platforms:
+Building is driven by one Go program, [`tools/build`](tools/build/main.go):
 
 ```
-build-all.ps1   # Windows (PowerShell)
-build-all.sh    # Linux/macOS (bash)
+build-all.ps1   # Windows entry point  ─┐
+build-all.sh    # Unix entry point    ─┴─> go run ./tools/build
 ```
+
+The two wrapper scripts exist only for convenience. Keeping the logic in Go was
+a deliberate correction: the previous pair of shell/PowerShell scripts were
+independent implementations and had already diverged (the shell one produced
+checksums, a source archive and compressed binaries; the PowerShell one did
+none of that). One implementation also means the integration suite runs
+identically on every platform, with no bash, `dd`, `timeout` or `sha256sum`
+dependency.
 
 Targets: `linux/{amd64,arm64,386}`, `windows/{amd64,386}`, `darwin/{amd64,arm64}`, `freebsd/amd64`
+
+The tool, in order:
+
+1. reads the version from `cmd/cfo/main.go` and the commit from `git`;
+2. runs `go test ./...` (optionally `-race` when CGO is available);
+3. builds a host binary and runs the integration suite against it;
+4. cross-compiles every target in parallel (`CGO_ENABLED=0`, `-trimpath`,
+   `-buildvcs=false`);
+5. writes SHA256 checksums over `dist/originals/`, a source archive, and —
+   when UPX is installed — compressed copies (skipping macOS).
 
 The version and git commit are injected via linker flags:
 
 ```
-go build -ldflags "-X main.Version=7.2.3 -X main.GitCommit=abc1234"
+go build -ldflags "-X main.Version=8.0.0 -X main.GitCommit=abc1234"
 ```
 
 ## Design Decisions

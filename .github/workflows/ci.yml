@@ -81,6 +81,20 @@ jobs:
       - name: Fuzz the secret repair search
         run: go test ./pkg/cipherforge -run '^$' -fuzz FuzzRepairSecret -fuzztime 30s
 
+  integration:
+    name: integration (build tool)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.x'
+      # Exercises tools/build end to end: it compiles a host binary and runs the
+      # Go integration suite (round-trips, tampering, exit codes, secret files,
+      # fault injection). Unit tests are covered by the "test" job.
+      - name: Integration suite
+        run: go run ./tools/build -skip-tests -platforms linux/amd64 -dist /tmp/dist -no-compress
+
   reproducible:
     name: reproducible build
     runs-on: ubuntu-latest

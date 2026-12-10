@@ -6,9 +6,9 @@ step-by-step runbook for producing a tagged release of Cipherforge, from
 editing the version strings to publishing the GitHub Release with binary
 assets.
 
-> **TL;DR** — edit the version in 3 files, add a changelog entry, build,
-> zip the 8 binaries, commit, tag, push, then create the GitHub release with
-> `gh`.
+> **TL;DR** — edit the version in `cmd/cfo/main.go`, add a changelog entry,
+> build, zip the 8 binaries, commit, tag, push, then create the GitHub release
+> with `gh`.
 
 ---
 
@@ -46,7 +46,7 @@ A full release touches only these areas:
 
 | Area | Files |
 |---|---|
-| Version strings | `cmd/cfo/main.go`, `build-all.ps1`, `build-all.sh` |
+| Version strings | `cmd/cfo/main.go` (the build tool reads it — no other default exists) |
 | Changelog | `CHANGELOG.md` |
 | Build | `build-all.ps1` / `build-all.sh` → `dist/` |
 | Git | commit on `main`, annotated tag `vX.Y.Z` |
@@ -68,11 +68,11 @@ Cipherforge follows **semantic versioning** (`major.minor.patch`):
 Find the current version before bumping:
 
 ```bash
-git tag --sort=-v:refname | head -1     # latest tag, e.g. v7.2.3
+git tag --sort=-v:refname | head -1     # latest tag, e.g. v8.0.0
 cfo -v                                   # version baked into the built binary
 ```
 
-The version string in the repo currently defaults to `7.2.3` — the latest
+The version string in the repo currently defaults to `8.0.0` — the latest
 tagged release. A bump picks the next number per the rules above.
 
 ---
@@ -88,51 +88,27 @@ changelog and (optionally) example strings in the docs.
 
 ```go
 // cmd/cfo/main.go
-var Version = "7.2.3"     // ← change this
+var Version = "8.0.0"     // ← change this
 var GitCommit = "none"    // (do not edit — stamped at build time)
 ```
 
 When the binary runs, `init()` writes this into the armor header as
-`Version: Cipherforge 7.2.3`, so this value also controls the `Version:`
+`Version: Cipherforge 8.0.0`, so this value also controls the `Version:`
 line emitted by `-b`/`--base64` armored output.
 
-### 1b. `build-all.ps1` (Windows build default)
+The build tool reads this value; `build-all.sh` and `build-all.ps1` no longer
+carry their own copy, so there is exactly one place to bump.
 
-Two spots reference the default version — the fallback value and the help
-text:
-
-```powershell
-# build-all.ps1
-[string]$Version = $env:VERSION   # (unchanged — env override support)
-
-if (-not $Version) {
-    $Version = '7.2.3'            # ← change this
-}
-```
-
-```powershell
-Write-Host '  -Version    Overrides the version string (default: 7.2.3).'  # ← update
-```
-
-### 1c. `build-all.sh` (Unix build default)
-
-```bash
-# build-all.sh
-VERSION="${VERSION:-7.2.3}"       # ← change this
-```
-
-### 1d. Docs and examples (optional, but keep consistent)
+### 1b. Docs and examples (optional, but keep consistent)
 
 - `README.MD` — the "Building from Source" examples hard-code a version in the
-  `-ldflags` snippet (`-X main.Version=7.2.3`). Update if the example version
+  `-ldflags` snippet (`-X main.Version=8.0.0`). Update if the example version
   is meant to track the current release.
 - `ARCHITECTURE.MD` — the "Build System" section shows `-X main.Version=...`
   in a linker-flag example. Same deal.
 
-> The build scripts accept an explicit override (`-Version` / `-VERSION` env),
-> so even if the defaults lag behind, an explicit value always wins. Keeping
-> all three in sync is what makes `build-all` produce correctly-stamped
-> binaries with **no** extra flags.
+> The build accepts an explicit override (`-version` / `-Version` / `VERSION`
+> env), so a one-off build never needs a file edit.
 
 ---
 
@@ -200,36 +176,36 @@ On **Unix (bash)**:
 ./build-all.sh --vendor     # once, with network
 ```
 
-The version defaults come from Step 1. To override without touching files:
+The version default comes from `cmd/cfo/main.go` (Step 1). To override without
+touching files:
 
 ```powershell
-pwsh -File .\build-all.ps1 -Version 7.2.3
+pwsh -File .\build-all.ps1 -Version 8.0.0
 ```
 
 ```bash
-VERSION=7.2.3 ./build-all.sh
+VERSION=8.0.0 ./build-all.sh
 ```
 
 ### What the build does
 
-Both scripts run the same first two steps:
+Both entry points run the same Go tool, so Windows and Unix produce identical
+output:
 
 1. **Unit tests** — `go test ./...` (with `-race` only if requested and CGO is
    available). Any failure or `panic:` aborts the build.
-2. **Cross-compiles 8 targets** in parallel, all `CGO_ENABLED=0` (fully
+2. **Integration suite** — builds a host binary and runs the end-to-end CLI
+   tests (round-trips, multi-file, stdin/stdout, tampering, truncation, wrong
+   secret, atomic publication, quiet mode, secret files, killed-mid-encryption)
+   against it. Any failure aborts the build.
+3. **Cross-compiles 8 targets** in parallel, all `CGO_ENABLED=0` (fully
    static), `-trimpath`, `-buildvcs=false`:
    `linux/{amd64,arm64,386}`, `windows/{amd64,386}`, `darwin/{amd64,arm64}`,
    `freebsd/amd64`.
-
-`build-all.sh` additionally:
-
-3. Writes SHA256 sums of the binaries to `dist/checksums.txt`.
-4. **UPX**-compresses copies into `dist/compressed/` (if `upx` present).
-5. Writes a source archive `dist/cipherforge_source.tar.gz`.
-
-> `build-all.ps1` stops after step 2. On Windows the release checksums are
-> generated over the packaged zips in Step 4, which is what users download
-> anyway.
+4. Writes SHA256 sums of the binaries to `dist/checksums.txt`.
+5. **UPX**-compresses copies into `dist/compressed/` (if `upx` present; macOS
+   binaries are skipped because UPX would break their signatures).
+6. Writes a source archive `dist/cipherforge_source.tar.gz`.
 
 ### Inspect the output
 
@@ -257,7 +233,7 @@ dist/
 │   └── freebsd/amd64/cfo
 ├── compressed/                 # UPX copies (if upx available)
 ├── checksums.txt
-└── cipherforge_source.tar.gz   # Unix builds only
+└── cipherforge_source.tar.gz   # source archive of the released commit
 ```
 
 Sanity-check the version stamp on one binary before releasing:
@@ -282,11 +258,11 @@ GitHub release assets use the naming convention
 Set the version once:
 
 ```powershell
-$v = "7.2.3"
+$v = "8.0.0"
 ```
 
 ```bash
-v="7.2.3"
+v="8.0.0"
 ```
 
 ### Create the 8 platform zips
@@ -347,19 +323,19 @@ Final `release-assets/` contents to upload:
 
 ```
 release-assets/
-├── cfo_v7.2.3_linux_amd64.zip
-├── cfo_v7.2.3_linux_arm64.zip
-├── cfo_v7.2.3_linux_386.zip
-├── cfo_v7.2.3_windows_amd64.zip
-├── cfo_v7.2.3_windows_386.zip
-├── cfo_v7.2.3_darwin_amd64.zip
-├── cfo_v7.2.3_darwin_arm64.zip
-├── cfo_v7.2.3_freebsd_amd64.zip
+├── cfo_v8.0.0_linux_amd64.zip
+├── cfo_v8.0.0_linux_arm64.zip
+├── cfo_v8.0.0_linux_386.zip
+├── cfo_v8.0.0_windows_amd64.zip
+├── cfo_v8.0.0_windows_386.zip
+├── cfo_v8.0.0_darwin_amd64.zip
+├── cfo_v8.0.0_darwin_arm64.zip
+├── cfo_v8.0.0_freebsd_amd64.zip
 └── checksums.txt
 ```
 
 > Optionally also upload the source archive produced by the Unix build
-> (`dist/cipherforge_source.tar.gz`) as `source-v7.2.3.tar.gz`. Note that
+> (`dist/cipherforge_source.tar.gz`) as `source-v8.0.0.tar.gz`. Note that
 > GitHub **automatically** attaches its own `Source code (zip)` and
 > `Source code (tar.gz)` to every release, so this step is redundant — it is
 > included only if you want a locally-built archive.
@@ -374,21 +350,21 @@ document if it isn't committed yet. Never commit `dist/`, `vendor/`, or
 
 ```bash
 git status                     # confirm only intended files changed
-git add cmd/cfo/main.go build-all.ps1 build-all.sh CHANGELOG.md RELEASE.MD
-git commit -m "Bump version to 7.2.3"
+git add cmd/cfo/main.go CHANGELOG.md RELEASE.MD
+git commit -m "Bump version to 8.0.0"
 ```
 
 For a release that carries feature work, use a descriptive release commit:
 
 ```bash
-git commit -m "Release v7.2.3: <short summary of what's new>"
+git commit -m "Release v8.0.0: <short summary of what's new>"
 ```
 
 Tag the release at the release commit. The repo uses a **version-only**
 tag name (`v5.1.0`, not `v5.1.0-release`):
 
 ```bash
-git tag -a v7.2.3 -m "Cipherforge v7.2.3"
+git tag -a v8.0.0 -m "Cipherforge v8.0.0"
 ```
 
 Verify before pushing:
@@ -407,7 +383,7 @@ Push the branch and all tags:
 
 ```bash
 git push origin main
-git push origin v7.2.3          # or: git push origin --tags
+git push origin v8.0.0          # or: git push origin --tags
 ```
 
 If a push is rejected because the remote moved, pull with rebase first and
@@ -415,9 +391,9 @@ re-tag if the commit hash changed:
 
 ```bash
 git pull --rebase origin main
-git tag -f v7.2.3
+git tag -f v8.0.0
 git push origin main --force-with-lease
-git push origin v7.2.3 --force
+git push origin v8.0.0 --force
 ```
 
 > Prefer pushing the explicit tag over `--tags` when only one release tag is
@@ -434,25 +410,25 @@ From inside `release-assets/` so asset paths are short:
 
 ```bash
 cd release-assets
-gh release create v7.2.3 \
-  cfo_v7.2.3_linux_amd64.zip \
-  cfo_v7.2.3_linux_arm64.zip \
-  cfo_v7.2.3_linux_386.zip \
-  cfo_v7.2.3_windows_amd64.zip \
-  cfo_v7.2.3_windows_386.zip \
-  cfo_v7.2.3_darwin_amd64.zip \
-  cfo_v7.2.3_darwin_arm64.zip \
-  cfo_v7.2.3_freebsd_amd64.zip \
+gh release create v8.0.0 \
+  cfo_v8.0.0_linux_amd64.zip \
+  cfo_v8.0.0_linux_arm64.zip \
+  cfo_v8.0.0_linux_386.zip \
+  cfo_v8.0.0_windows_amd64.zip \
+  cfo_v8.0.0_windows_386.zip \
+  cfo_v8.0.0_darwin_amd64.zip \
+  cfo_v8.0.0_darwin_arm64.zip \
+  cfo_v8.0.0_freebsd_amd64.zip \
   checksums.txt \
-  --title "Cipherforge v7.2.3" \
+  --title "Cipherforge v8.0.0" \
   --notes-file ../release-notes.md
 ```
 
 Or attach assets after creating an empty release:
 
 ```bash
-gh release create v7.2.3 --title "Cipherforge v7.2.3" --notes-file ../release-notes.md
-gh release upload v7.2.3 cfo_v7.2.3_*.zip checksums.txt
+gh release create v8.0.0 --title "Cipherforge v8.0.0" --notes-file ../release-notes.md
+gh release upload v8.0.0 cfo_v8.0.0_*.zip checksums.txt
 ```
 
 ### Release notes
@@ -461,7 +437,7 @@ Write `release-notes.md` summarizing the changes (condense the changelog
 entry — no need to duplicate every bullet):
 
 ```markdown
-## What's new in v7.2.3
+## What's new in v8.0.0
 
 - **Feature one** — one-line description.
 - **Feature two** — one-line description.
@@ -484,8 +460,8 @@ Source archives are auto-generated by GitHub below.
 1. **Binary version stamp** — download and run on the platforms you can test:
 
    ```bash
-   curl -sSL -o cfo https://github.com/vilshansen/cipherforge-go/releases/download/v7.2.3/cfo_v7.2.3_linux_amd64.zip
-   unzip -p cfo_v7.2.3_linux_amd64.zip cfo > cfo
+   curl -sSL -o cfo https://github.com/vilshansen/cipherforge-go/releases/download/v8.0.0/cfo_v8.0.0_linux_amd64.zip
+   unzip -p cfo_v8.0.0_linux_amd64.zip cfo > cfo
    chmod +x cfo && ./cfo -v
    ```
 
@@ -493,7 +469,7 @@ Source archives are auto-generated by GitHub below.
    generated:
 
    ```bash
-   curl -sSL https://github.com/vilshansen/cipherforge-go/releases/download/v7.2.3/checksums.txt
+   curl -sSL https://github.com/vilshansen/cipherforge-go/releases/download/v8.0.0/checksums.txt
    ```
 
 3. **Download script** — re-run the archive fetcher (optional; it pulls all
@@ -515,18 +491,18 @@ Source archives are auto-generated by GitHub below.
    checksum file, and correct title/notes:
 
    ```bash
-   gh release view v7.2.3
+   gh release view v8.0.0
    ```
 
 ---
 
 ## Release Checklist
 
-- [ ] Version bumped in **all three** places: `cmd/cfo/main.go`,
-      `build-all.ps1`, `build-all.sh` (and doc examples if they track it).
+- [ ] Version bumped once, in `cmd/cfo/main.go` (the build tool reads it), plus
+      doc examples if they track it.
 - [ ] `CHANGELOG.md` entry added at the top with today's date.
-- [ ] `./build-all.sh` (or `build-all.ps1`) passes: tests green, all 8
-      targets compiled.
+- [ ] `./build-all.sh` (or `build-all.ps1`) passes: unit + integration tests
+      green, all 8 targets compiled, checksums and source archive written.
 - [ ] `cfo -v` on a built binary prints the new version.
 - [ ] 8 platform zips created with `cfo_v<ver>_<os>_<arch>.zip` naming.
 - [ ] `checksums.txt` regenerated **over the zips**, not the raw binaries.
@@ -535,4 +511,3 @@ Source archives are auto-generated by GitHub below.
 - [ ] `gh release create` succeeded with all 8 zips + `checksums.txt`.
 - [ ] Release notes written and attached.
 - [ ] Verified: binary version, checksums, and an encrypt/decrypt round-trip.
-```

@@ -738,30 +738,69 @@ Requires Go 1.25 or later.
 `-trimpath`, and `-buildvcs=false`, producing fully static executables with no
 libc/CGo runtime dependency. `git` is never required to compile.
 
-**Vendored (offline) builds on demand.** The `vendor/` directory is *not*
-committed to the repository (it is git-ignored). To snapshot every dependency
-locally and build with no network access afterwards, pass `--vendor` (Unix) or
-`-Vendor` (PowerShell) once while online:
+### The build entry point
+
+`build-all.sh` and `build-all.ps1` are thin wrappers around one Go program,
+[`tools/build`](tools/build/main.go), which is the single implementation on every
+platform. (They used to be two independent scripts that had drifted apart: the
+shell version produced checksums, a source archive and compressed binaries, the
+PowerShell version produced none of those.) The tool needs nothing but the Go
+toolchain — hashing, archives and the integration suite are standard library.
 
 ```bash
-./build-all.sh --vendor
+./build-all.sh                          # all targets, tests, packaging
+./build-all.sh --platforms linux/amd64  # one target
+./build-all.sh --skip-integration       # unit tests only
+./build-all.sh --help                   # every flag
 ```
 
-After that, a plain `./build-all.sh` detects `vendor/` and builds fully offline
-(`GOTOOLCHAIN=local`, `GOPROXY=off`, `-mod=vendor`). Without `vendor/`, the
-scripts fall back to normal module resolution (which requires network).
+```powershell
+pwsh -File .\build-all.ps1
+pwsh -File .\build-all.ps1 -Platforms linux/amd64,darwin/arm64
+```
 
-For a single binary built against the vendored tree:
+The tool runs the unit tests **and** the integration suite before compiling, and
+aborts on any failure. The integration suite runs the freshly built binary
+through a real encrypt/decrypt workflow (round-trips, multi-file, stdin/stdout,
+tampering, truncation, wrong secret, atomic publication, quiet mode, secret
+files, and a killed-mid-encryption fault test) and checks exit codes 2/3.
+
+**Where the version comes from.** The version is read from `cmd/cfo/main.go`
+(`var Version = "..."`), so there is exactly one place to bump it. `-version` /
+`-Version` or a `VERSION` environment variable override it for a one-off build.
+
+Output layout:
+
+```
+dist/
+├── originals/<os>/<arch>/cfo[.exe]   # static binaries to ship
+├── compressed/<os>/<arch>/cfo[.exe]  # UPX copies, when UPX is installed
+├── checksums.txt                     # sha256 of every original
+└── cipherforge_source.tar.gz         # source archive of this commit
+```
+
+`dist/originals/` is the future-proof artifact; `dist/compressed/` is a
+convenience copy. UPX is used only if it is on `PATH` and is skipped for macOS
+(Mach-O code signatures); `--no-compress` disables it entirely.
+
+### Offline builds with vendored dependencies
+
+The `vendor/` directory is not committed (it is git-ignored). Snapshot the
+dependencies once while online, then build with no network:
+
 ```bash
-go mod vendor                      # once, with network access
-go build -mod=vendor -trimpath -buildvcs=false -o cfo ./cmd/cfo/
+./build-all.sh --vendor      # once: go mod vendor, then build offline
+./build-all.sh               # later: detects vendor/ and stays offline
 ```
+
+With `vendor/` present the tool sets `GOFLAGS=-mod=vendor` and `GOPROXY=off`, and
+exports `GOTOOLCHAIN=local` either way so a missing module can never trigger a
+toolchain download.
 
 ### Manual builds for specific platforms
 
-To build a single binary for a specific platform yourself (without the build
-scripts), set `GOOS` and `GOARCH`, keep `CGO_ENABLED=0` for a fully static
-binary, and run `go build`:
+To build a single binary yourself without the build tool, set `GOOS` and
+`GOARCH`, keep `CGO_ENABLED=0` for a fully static binary, and run `go build`:
 
 ```bash
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o cfo-linux-amd64 ./cmd/cfo/
@@ -780,7 +819,7 @@ Recommended flags for a reproducible, static release build:
 
 ```bash
 CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build \
-  -mod=vendor -trimpath -buildvcs=false \
+  -trimpath -buildvcs=false \
   -ldflags "-s -w -X main.Version=8.0.0 -X main.GitCommit=$(git rev-parse --short HEAD 2>/dev/null || echo none)" \
   -o cfo-darwin-arm64 ./cmd/cfo/
 ```
@@ -796,32 +835,9 @@ Notes:
   `go mod vendor`); omit it to use normal module resolution instead.
 - `-X main.Version` / `-X main.GitCommit` stamp the version and commit into the
   binary (defaults: `8.0.0` and `none`).
-
-To build for all supported platforms on Unix-like shells:
-```bash
-./build-all.sh
-```
-
-To build for selected platforms only on Unix-like shells:
-```bash
-./build-all.sh --platforms linux/amd64,darwin/arm64
-```
-
-On Windows PowerShell, use:
-```powershell
-pwsh -File .\build-all.ps1
-```
-
-To build for selected platforms only in PowerShell:
-```powershell
-pwsh -File .\build-all.ps1 -Platforms linux/amd64,darwin/arm64
-```
-
-The build script runs the full test suite before compiling and aborts on any failure.
-Compiled binaries are written to `dist/originals/` with SHA256 checksums in
-`dist/checksums.txt`. UPX-compressed versions (where supported) are written to
-`dist/compressed/`; the uncompressed binaries in `dist/originals/` are the
-fully static, future-proof artifacts.
+- A C toolchain (`build-essential` on Debian/Ubuntu) is only needed for the
+  optional `--race` unit-test run. Everything else, including all
+  cross-compilation, is pure Go.
 
 To run the tests manually (against the vendored tree — create it first with
 `go mod vendor`):

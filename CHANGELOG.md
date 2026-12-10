@@ -40,6 +40,29 @@
   hashes.
 - **Fuzz targets** `FuzzDecrypt` and `FuzzRepairSecret`, with valid-file seeds.
 
+### Build system
+
+- **One build implementation for every platform.** `tools/build` (Go) replaces
+  the duplicated `build-all.sh` / `build-all.ps1` pair; the two scripts are now
+  thin wrappers. The previous pair had already drifted: only the shell version
+  produced checksums, a source archive and compressed binaries, so a Windows
+  release build silently omitted all three.
+- **The integration suite is Go, not bash.** `tools/build/integration.go`
+  replaces `test/test.sh` and runs the freshly built binary through 15 end-to-end
+  checks (round-trips, multi-file, stdin/stdout, tamper/truncation, wrong secret,
+  atomic publication, quiet mode, secret files, killed-mid-encryption) using only
+  the standard library — no `dd`, `timeout`, `sha256sum` or bash dependency, and
+  it works identically on Windows, macOS and Linux.
+- **The version is defined once.** The build tool reads `var Version` from
+  `cmd/cfo/main.go` instead of carrying two extra copies (the release runbook
+  previously required editing three files).
+- **`build-all.ps1` and `build-all.sh` now produce identical artifacts**, and
+  `clean-cache.sh` / `clean-cache.ps1` delegate to `tools/build -clean-cache`.
+- UPX compression is skipped for macOS binaries (it breaks Mach-O code
+  signatures), and `-no-compress` disables it entirely.
+- CI gained an integration job that runs the build tool, so the suite is
+  exercised on every push.
+
 ### Security
 
 - `-q/--quiet` now suppresses the corrected-secret notice, which previously put

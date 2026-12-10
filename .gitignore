@@ -15,3 +15,5 @@ cipherforge_releases/
 release-assets/
 *.test
 
+# Local build output (tools/build -dist .build/...)
+.build/
