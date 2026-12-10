@@ -148,16 +148,19 @@ func readRepairTarget(r io.ReadSeeker) (repairTarget, error) {
 // key-commitment tag. Only encKey is needed, so macKey is discarded straight
 // away rather than being left for the garbage collector.
 func (t repairTarget) matches(secret []byte) bool {
-	encKey, macKey := crypto.DeriveKeys(secret, t.salt)
+	encKey, macKey, commitKey := crypto.DeriveKeys(secret, t.salt)
 	if macKey != nil {
-		crypto.ZeroBytes(macKey)
+		crypto.WipeKey(macKey)
 	}
-	if encKey == nil {
+	if encKey != nil {
+		crypto.WipeKey(encKey)
+	}
+	if commitKey == nil {
 		return false
 	}
-	defer crypto.ZeroBytes(encKey)
+	defer crypto.WipeKey(commitKey)
 
-	return hmac.Equal(t.committed, computeKeyCommitTag(encKey, t.salt))
+	return hmac.Equal(t.committed, computeKeyCommitTag(commitKey, t.salt))
 }
 
 // search walks every single-character edit of secret and returns the first one
@@ -221,6 +224,11 @@ func (t repairTarget) search(secret []byte) ([]byte, bool) {
 			}
 		}
 	}
+
+	// No candidate matched: wipe the scratch buffers instead of leaving
+	// secret-derived material on the heap for the collector to keep.
+	crypto.ZeroBytes(longer)
+	crypto.ZeroBytes(candidate)
 
 	return nil, false
 }

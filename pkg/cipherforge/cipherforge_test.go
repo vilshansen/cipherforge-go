@@ -9,10 +9,16 @@ import (
 	"github.com/vilshansen/cipherforge-go/internal/format"
 )
 
-var fastParams struct{}
+// testSecret is a fixture secret that clears crypto.MinSecretLength. It is not
+// a real secret: the tests need enough key material, not entropy.
+var testSecret = []byte("cipherforge-test-secret-0123456789abcdef")
+
+// otherSecret is a second fixture secret of the same length, used where a test
+// needs two distinct secrets (for example the wrong-secret cases).
+var otherSecret = []byte("cipherforge-other-secret-0123456789abcdef")
 
 func TestRoundTrip(t *testing.T) {
-	password := []byte("test-password")
+	password := testSecret
 	plaintext := []byte("Hello, Cipherforge!")
 
 	in := bytes.NewReader(plaintext)
@@ -38,13 +44,13 @@ func TestRoundTrip(t *testing.T) {
 }
 
 func TestEmptyFile(t *testing.T) {
-	password := []byte("test-password")
+	password := testSecret
 	plaintext := []byte("")
 
 	in := bytes.NewReader(plaintext)
 	out := &bytes.Buffer{}
 
-	enc := NewEncrypterWithParams(password, fastParams)
+	enc := NewEncrypter(password)
 	if err := enc.Encrypt(in, out, nil); err != nil {
 		t.Fatalf("Encryption failed: %v", err)
 	}
@@ -63,7 +69,7 @@ func TestEmptyFile(t *testing.T) {
 }
 
 func TestLargeFile(t *testing.T) {
-	password := []byte("test-password")
+	password := testSecret
 	// 2.5 MB to test multiple segments
 	plaintext := make([]byte, 2500000)
 	for i := range plaintext {
@@ -73,7 +79,7 @@ func TestLargeFile(t *testing.T) {
 	in := bytes.NewReader(plaintext)
 	out := &bytes.Buffer{}
 
-	enc := NewEncrypterWithParams(password, fastParams)
+	enc := NewEncrypter(password)
 	if err := enc.Encrypt(in, out, nil); err != nil {
 		t.Fatalf("Encryption failed: %v", err)
 	}
@@ -92,14 +98,14 @@ func TestLargeFile(t *testing.T) {
 }
 
 func TestWrongPassword(t *testing.T) {
-	password := []byte("correct-password")
-	wrongPassword := []byte("wrong-password")
+	password := testSecret
+	wrongPassword := otherSecret
 	plaintext := []byte("sensitive data")
 
 	in := bytes.NewReader(plaintext)
 	out := &bytes.Buffer{}
 
-	enc := NewEncrypterWithParams(password, fastParams)
+	enc := NewEncrypter(password)
 	enc.Encrypt(in, out, nil)
 
 	decIn := bytes.NewReader(out.Bytes())
@@ -116,17 +122,17 @@ func TestWrongPassword(t *testing.T) {
 }
 
 func TestTamperDetection(t *testing.T) {
-	password := []byte("password")
+	password := testSecret
 	plaintext := []byte("data")
 
 	in := bytes.NewReader(plaintext)
 	out := &bytes.Buffer{}
 
-	enc := NewEncrypterWithParams(password, fastParams)
+	enc := NewEncrypter(password)
 	enc.Encrypt(in, out, nil)
 
 	data := out.Bytes()
-	// Header is 47 bytes in v6 format. Tamper a byte in the payload region.
+	// Header is 35 bytes in v8 format. Tamper a byte in the payload region.
 	data[55] ^= 0xFF
 
 	decIn := bytes.NewReader(data)
@@ -139,16 +145,16 @@ func TestTamperDetection(t *testing.T) {
 	}
 }
 
-func TestV6RoundTrip(t *testing.T) {
-	// Test v6 AES-GCM format round-trip: encrypt and decrypt a file.
+func TestV8RoundTrip(t *testing.T) {
+	// Test v8 AES-GCM format round-trip: encrypt and decrypt a file.
 
-	password := []byte("test-password")
+	password := testSecret
 	plaintext := []byte("hello")
 
 	in := bytes.NewReader(plaintext)
 	out := &bytes.Buffer{}
 
-	enc := NewEncrypterWithParams(password, fastParams)
+	enc := NewEncrypter(password)
 	if err := enc.Encrypt(in, out, nil); err != nil {
 		t.Fatalf("Encryption failed: %v", err)
 	}
@@ -162,24 +168,24 @@ func TestV6RoundTrip(t *testing.T) {
 	}
 
 	if !bytes.Equal(decOut.Bytes(), plaintext) {
-		t.Errorf("v6 round-trip failed: got %q, want %q", decOut.Bytes(), plaintext)
+		t.Errorf("v8 round-trip failed: got %q, want %q", decOut.Bytes(), plaintext)
 	}
 }
 
 func TestTrailerTampering(t *testing.T) {
-	password := []byte("test-password")
+	password := testSecret
 	plaintext := []byte("some data for trailer tamper test")
 
 	in := bytes.NewReader(plaintext)
 	out := &bytes.Buffer{}
 
-	enc := NewEncrypterWithParams(password, fastParams)
+	enc := NewEncrypter(password)
 	if err := enc.Encrypt(in, out, nil); err != nil {
 		t.Fatalf("Encryption failed: %v", err)
 	}
 
 	// Tamper: flip a byte in the trailer HMAC (bytes 8–39 of the trailer).
-	// The v6 trailer is: [segmentCount:8] [HMAC:32] [keyCommit:32].
+	// The v8 trailer is: [segmentCount:8] [HMAC:32] [keyCommit:32].
 	// We tamper the HMAC region, not the key-commitment region.
 	data := out.Bytes()
 	trailerStart := len(data) - format.TrailerSize
@@ -200,19 +206,19 @@ func TestTrailerTampering(t *testing.T) {
 }
 
 func TestSegmentCountTampering(t *testing.T) {
-	password := []byte("test-password")
+	password := testSecret
 	plaintext := make([]byte, 2*1024*1024) // 2 MiB → 2+ segments
 
 	in := bytes.NewReader(plaintext)
 	out := &bytes.Buffer{}
 
-	enc := NewEncrypterWithParams(password, fastParams)
+	enc := NewEncrypter(password)
 	if err := enc.Encrypt(in, out, nil); err != nil {
 		t.Fatalf("Encryption failed: %v", err)
 	}
 
 	// Tamper: zero the segment count in the trailer.
-	// v6 trailer is 72 bytes: segmentCount(8) + HMAC(32) + keyCommit(32).
+	// v8 trailer is 72 bytes: segmentCount(8) + HMAC(32) + keyCommit(32).
 	data := out.Bytes()
 	trailerOffset := len(data) - format.TrailerSize
 	data[trailerOffset+7] = 0x00
@@ -229,7 +235,7 @@ func TestSegmentCountTampering(t *testing.T) {
 
 func TestExactSegmentBoundary(t *testing.T) {
 	// Exactly 1 MiB: should produce exactly 1 segment.
-	password := []byte("test-password")
+	password := testSecret
 	plaintext := make([]byte, 1048576) // 1 MiB exactly
 	for i := range plaintext {
 		plaintext[i] = byte(i % 256)
@@ -238,7 +244,7 @@ func TestExactSegmentBoundary(t *testing.T) {
 	in := bytes.NewReader(plaintext)
 	out := &bytes.Buffer{}
 
-	enc := NewEncrypterWithParams(password, fastParams)
+	enc := NewEncrypter(password)
 	if err := enc.Encrypt(in, out, nil); err != nil {
 		t.Fatalf("Encryption failed: %v", err)
 	}
@@ -258,7 +264,7 @@ func TestExactSegmentBoundary(t *testing.T) {
 
 func TestOneByteOverSegmentBoundary(t *testing.T) {
 	// 1 MiB + 1 byte: should produce 2 segments, the second with 1 byte.
-	password := []byte("test-password")
+	password := testSecret
 	plaintext := make([]byte, 1048577) // 1 MiB + 1
 	for i := range plaintext {
 		plaintext[i] = byte(i % 256)
@@ -267,7 +273,7 @@ func TestOneByteOverSegmentBoundary(t *testing.T) {
 	in := bytes.NewReader(plaintext)
 	out := &bytes.Buffer{}
 
-	enc := NewEncrypterWithParams(password, fastParams)
+	enc := NewEncrypter(password)
 	if err := enc.Encrypt(in, out, nil); err != nil {
 		t.Fatalf("Encryption failed: %v", err)
 	}
@@ -286,13 +292,13 @@ func TestOneByteOverSegmentBoundary(t *testing.T) {
 }
 
 func TestSingleByteFile(t *testing.T) {
-	password := []byte("test-password")
+	password := testSecret
 	plaintext := []byte("X")
 
 	in := bytes.NewReader(plaintext)
 	out := &bytes.Buffer{}
 
-	enc := NewEncrypterWithParams(password, fastParams)
+	enc := NewEncrypter(password)
 	if err := enc.Encrypt(in, out, nil); err != nil {
 		t.Fatalf("Encryption failed: %v", err)
 	}
@@ -311,7 +317,7 @@ func TestSingleByteFile(t *testing.T) {
 }
 
 func TestProgressCallback(t *testing.T) {
-	password := []byte("test-password")
+	password := testSecret
 	plaintext := make([]byte, 2500000) // 2.5 MB → 3 segments
 	for i := range plaintext {
 		plaintext[i] = byte(i % 256)
@@ -326,7 +332,7 @@ func TestProgressCallback(t *testing.T) {
 	in := bytes.NewReader(plaintext)
 	out := &bytes.Buffer{}
 
-	enc := NewEncrypterWithParams(password, fastParams)
+	enc := NewEncrypter(password)
 	if err := enc.Encrypt(in, out, encProgress); err != nil {
 		t.Fatalf("Encryption failed: %v", err)
 	}
@@ -378,24 +384,24 @@ func TestProgressCallback(t *testing.T) {
 }
 
 func TestKeyCommitmentTampering(t *testing.T) {
-	// Tamper with the key-commitment tag in a v6 file. Decryption should
+	// Tamper with the key-commitment tag in a v8 file. Decryption should
 	// fail with ErrKeyCommitmentFailed.
-	password := []byte("test-password")
+	password := testSecret
 	plaintext := []byte("data for key commitment tamper test")
 
 	in := bytes.NewReader(plaintext)
 	out := &bytes.Buffer{}
 
-	enc := NewEncrypterWithParams(password, fastParams)
+	enc := NewEncrypter(password)
 	if err := enc.Encrypt(in, out, nil); err != nil {
 		t.Fatalf("Encryption failed: %v", err)
 	}
 
-	// Verify output is v7 AES-GCM.
+	// Verify output is v8 AES-GCM.
 	data := out.Bytes()
 	ver := uint32(data[9])<<24 | uint32(data[10])<<16 | uint32(data[11])<<8 | uint32(data[12])
-	if ver != 7 {
-		t.Fatalf("expected v7 output, got version %d", ver)
+	if ver != 8 {
+		t.Fatalf("expected v8 output, got version %d", ver)
 	}
 
 	// Tamper: flip a byte in the key-commitment tag (last 32 bytes of trailer).
@@ -415,15 +421,15 @@ func TestKeyCommitmentTampering(t *testing.T) {
 	}
 }
 
-func TestV7FileFormat(t *testing.T) {
-	// Verify that Encrypt produces a v7 AES-GCM file with correct sizes.
-	password := []byte("test-password")
-	plaintext := []byte("v6 format test")
+func TestV8FileFormat(t *testing.T) {
+	// Verify that Encrypt produces a v8 AES-GCM file with correct sizes.
+	password := testSecret
+	plaintext := []byte("v8 format test")
 
 	in := bytes.NewReader(plaintext)
 	out := &bytes.Buffer{}
 
-	enc := NewEncrypterWithParams(password, fastParams)
+	enc := NewEncrypter(password)
 	if err := enc.Encrypt(in, out, nil); err != nil {
 		t.Fatalf("Encryption failed: %v", err)
 	}
@@ -437,11 +443,11 @@ func TestV7FileFormat(t *testing.T) {
 
 	// Check version = 7.
 	ver := uint32(data[9])<<24 | uint32(data[10])<<16 | uint32(data[11])<<8 | uint32(data[12])
-	if ver != 7 {
-		t.Errorf("version = %d, want 7", ver)
+	if ver != 8 {
+		t.Errorf("version = %d, want 8", ver)
 	}
 
-	// Check that the trailer is 72 bytes (v7).
+	// Check that the trailer is 72 bytes (v8).
 	// Minimum file: header(65) + 1 segment(8+ct) + trailer(72)
 	expectedTrailerOffset := len(data) - format.TrailerSize
 	segCount := uint64(data[expectedTrailerOffset])<<56 |
@@ -484,13 +490,13 @@ func TestAESGCMNonceConstruction(t *testing.T) {
 }
 
 func TestMagicTampering(t *testing.T) {
-	password := []byte("test-password")
+	password := testSecret
 	plaintext := []byte("sensitive data")
 
 	in := bytes.NewReader(plaintext)
 	out := &bytes.Buffer{}
 
-	enc := NewEncrypterWithParams(password, fastParams)
+	enc := NewEncrypter(password)
 	if err := enc.Encrypt(in, out, nil); err != nil {
 		t.Fatalf("Encryption failed: %v", err)
 	}
@@ -507,20 +513,20 @@ func TestMagicTampering(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error for tampered magic bytes")
 	}
-	if !strings.Contains(err.Error(), "not a valid .cfo file") {
+	if !strings.Contains(err.Error(), "not a .cfo file") {
 		t.Errorf("unexpected error: %v", err)
 	}
 }
 
 func TestHeaderSaltTampering(t *testing.T) {
 	// Tampering the salt in the header should cause the trailer HMAC to fail.
-	password := []byte("test-password")
+	password := testSecret
 	plaintext := []byte("sensitive data")
 
 	in := bytes.NewReader(plaintext)
 	out := &bytes.Buffer{}
 
-	enc := NewEncrypterWithParams(password, fastParams)
+	enc := NewEncrypter(password)
 	if err := enc.Encrypt(in, out, nil); err != nil {
 		t.Fatalf("Encryption failed: %v", err)
 	}
@@ -545,13 +551,13 @@ func TestHeaderSaltTampering(t *testing.T) {
 func TestHeaderNoncePrefixTampering(t *testing.T) {
 	// Tampering the nonce prefix in the header should cause the trailer HMAC
 	// to fail (because the prefix is covered by the HMAC).
-	password := []byte("test-password")
+	password := testSecret
 	plaintext := []byte("sensitive data")
 
 	in := bytes.NewReader(plaintext)
 	out := &bytes.Buffer{}
 
-	enc := NewEncrypterWithParams(password, fastParams)
+	enc := NewEncrypter(password)
 	if err := enc.Encrypt(in, out, nil); err != nil {
 		t.Fatalf("Encryption failed: %v", err)
 	}
@@ -575,7 +581,7 @@ func TestUnsupportedSuite(t *testing.T) {
 	data[13] = 0xFF
 
 	decOut := &bytes.Buffer{}
-	err := NewDecrypter([]byte("test-password")).Decrypt(bytes.NewReader(data), decOut, nil)
+	err := NewDecrypter(testSecret).Decrypt(bytes.NewReader(data), decOut, nil)
 	if err == nil || !strings.Contains(err.Error(), "unsupported encryption suite") {
 		t.Fatalf("expected unsupported suite error, got %v", err)
 	}
@@ -586,7 +592,7 @@ func TestUnsupportedFlags(t *testing.T) {
 	data[14] = 0x01
 
 	decOut := &bytes.Buffer{}
-	err := NewDecrypter([]byte("test-password")).Decrypt(bytes.NewReader(data), decOut, nil)
+	err := NewDecrypter(testSecret).Decrypt(bytes.NewReader(data), decOut, nil)
 	if err == nil || !strings.Contains(err.Error(), "unsupported format flags") {
 		t.Fatalf("expected unsupported flags error, got %v", err)
 	}
@@ -595,7 +601,7 @@ func TestUnsupportedFlags(t *testing.T) {
 func encryptTestData(t *testing.T, plaintext []byte) []byte {
 	t.Helper()
 	out := &bytes.Buffer{}
-	if err := NewEncrypterWithParams([]byte("test-password"), fastParams).Encrypt(bytes.NewReader(plaintext), out, nil); err != nil {
+	if err := NewEncrypter(testSecret).Encrypt(bytes.NewReader(plaintext), out, nil); err != nil {
 		t.Fatalf("encryption failed: %v", err)
 	}
 	return out.Bytes()
@@ -604,7 +610,7 @@ func encryptTestData(t *testing.T, plaintext []byte) []byte {
 func TestFileTooSmall(t *testing.T) {
 	// A .cfo file must be at least 104 bytes (64 header + 40 trailer).
 	// Feed the decoder a file that's too small.
-	password := []byte("test-password")
+	password := testSecret
 	tooSmall := make([]byte, 50) // Way too small
 
 	decIn := bytes.NewReader(tooSmall)
@@ -619,13 +625,13 @@ func TestFileTooSmall(t *testing.T) {
 
 func TestTruncatedBeforeTrailer(t *testing.T) {
 	// Remove the trailer entirely: the file should fail trailer read.
-	password := []byte("test-password")
+	password := testSecret
 	plaintext := []byte("some data")
 
 	in := bytes.NewReader(plaintext)
 	out := &bytes.Buffer{}
 
-	enc := NewEncrypterWithParams(password, fastParams)
+	enc := NewEncrypter(password)
 	if err := enc.Encrypt(in, out, nil); err != nil {
 		t.Fatalf("Encryption failed: %v", err)
 	}
@@ -645,10 +651,10 @@ func TestTruncatedBeforeTrailer(t *testing.T) {
 }
 
 func TestNewEncrypterRoundTrip(t *testing.T) {
-	// Test the default constructor (NewEncrypter, not NewEncrypterWithParams).
-	// This uses production-hardened Argon2id params, which are slow,
-	// so keep the plaintext tiny.
-	password := []byte("test-password")
+	// Exercise the default constructor directly: v8 has no KDF parameters
+	// to initialise, so there is no expensive setup and no reason to keep
+	// the plaintext tiny.
+	password := testSecret
 	plaintext := []byte("tiny")
 
 	in := bytes.NewReader(plaintext)
@@ -674,13 +680,13 @@ func TestNewEncrypterRoundTrip(t *testing.T) {
 
 func TestCorruptSegmentLength(t *testing.T) {
 	// Craft a file where the segment length field is impossibly large.
-	password := []byte("test-password")
+	password := testSecret
 	plaintext := []byte("data")
 
 	in := bytes.NewReader(plaintext)
 	out := &bytes.Buffer{}
 
-	enc := NewEncrypterWithParams(password, fastParams)
+	enc := NewEncrypter(password)
 	if err := enc.Encrypt(in, out, nil); err != nil {
 		t.Fatalf("Encryption failed: %v", err)
 	}
@@ -711,13 +717,13 @@ func TestCorruptSegmentLength(t *testing.T) {
 }
 
 func TestBase64RoundTrip(t *testing.T) {
-	password := []byte("test-password")
+	password := testSecret
 	plaintext := []byte("Hello, Cipherforge base64!")
 
 	// Encrypt to binary, then base64-encode.
 	in := bytes.NewReader(plaintext)
 	binaryOut := &bytes.Buffer{}
-	enc := NewEncrypterWithParams(password, fastParams)
+	enc := NewEncrypter(password)
 	if err := enc.Encrypt(in, binaryOut, nil); err != nil {
 		t.Fatalf("encrypt: %v", err)
 	}

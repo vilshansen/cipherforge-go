@@ -33,6 +33,16 @@ func RandReader() io.Reader {
 const (
 	SaltSize = 16 // 128-bit salt
 
+	// MinSecretLength is the smallest secret accepted when encrypting.
+	//
+	// It is a guard rail against the misuse of treating a short passphrase as
+	// key material, not an entropy measurement: a long password is still a
+	// password. The real requirement is that the secret is generated random
+	// material (SecretDisplayLength bytes, ~262 bits). Because DeriveKeys uses
+	// HKDF rather than a password KDF, anything below this floor would produce
+	// a file that falls to offline guessing in seconds.
+	MinSecretLength = 32
+
 	// CharacterPool is the set of unambiguous characters for secret generation:
 	// digits 1-9 (no 0), uppercase A-Z minus I/L/O, lowercase a-z minus l.
 	// 57 characters total; 45 chars × log₂(57) ≈ 262.5 bits ≥ 256-bit strength.
@@ -57,29 +67,43 @@ const (
 	SecretDisplayLength = SecretLength + SecretLength/SecretGroupSize - 1
 )
 
-// DeriveKeys derives two independent 32-byte keys directly from the generated
-// secret and file-specific salt using HKDF-SHA256 (RFC 5869). HKDF's domain
-// separation via the info parameter ensures encKey and macKey are
-// computationally independent.
-func DeriveKeys(secret, fileSalt []byte) (encKey, macKey []byte) {
+// DeriveKeys derives three independent 32-byte keys directly from the generated
+// secret and file-specific salt using HKDF-SHA256 (RFC 5869):
+//
+//	raw[0:32]   encKey    — AES-256-GCM
+//	raw[32:64]  macKey    — trailer HMAC
+//	raw[64:96]  commitKey — key-commitment HMAC
+//
+// HKDF is a key-expansion function, not a password-stretching function. It is
+// the right primitive here only because secret is generated 262-bit random
+// material; never pass a user-chosen passphrase, because doing so removes all
+// brute-force resistance (see MinSecretLength).
+//
+// The info string separates this derivation from any other use of the same
+// secret. The three keys are independent 32-byte outputs of the same PRF
+// stream: the split is by output position, not by the info parameter.
+func DeriveKeys(secret, fileSalt []byte) (encKey, macKey, commitKey []byte) {
 	r := hkdf.New(sha256.New, secret, fileSalt, []byte(format.FileKeyContext))
-	raw := make([]byte, 64)
+	raw := make([]byte, 96)
 	if _, err := io.ReadFull(r, raw); err != nil {
-		return nil, nil
+		return nil, nil, nil
 	}
-	return splitKeyPair(raw)
+	return splitKeyTriple(raw)
 }
 
-// splitKeyPair splits a 64-byte raw key into two independent 32-byte keys
-// and wipes the intermediate buffer. encKey and macKey are mlock'd.
-func splitKeyPair(raw []byte) (encKey, macKey []byte) {
+// splitKeyTriple splits a 96-byte raw key into three independent 32-byte keys
+// and wipes the intermediate buffer. All three are mlock'd.
+func splitKeyTriple(raw []byte) (encKey, macKey, commitKey []byte) {
 	encKey = make([]byte, 32)
 	macKey = make([]byte, 32)
+	commitKey = make([]byte, 32)
 	copy(encKey, raw[:32])
-	copy(macKey, raw[32:])
+	copy(macKey, raw[32:64])
+	copy(commitKey, raw[64:96])
 	ZeroBytes(raw)
 	MlockBytes(encKey)
 	MlockBytes(macKey)
+	MlockBytes(commitKey)
 	return
 }
 
@@ -169,4 +193,16 @@ func ZeroBytes(b []byte) {
 		b[i] = 0
 	}
 	runtime.KeepAlive(b)
+}
+
+// WipeKey overwrites key material and then releases the page lock taken by
+// MlockBytes, if any.
+//
+// Callers that received a key from DeriveKeys should use this instead of
+// ZeroBytes: without the unlock, every derived key leaves its page pinned for
+// the lifetime of the process. During a RepairSecret search that is thousands
+// of pages that are never returned to the OS.
+func WipeKey(b []byte) {
+	ZeroBytes(b)
+	MunlockBytes(b)
 }

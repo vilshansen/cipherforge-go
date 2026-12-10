@@ -16,6 +16,11 @@ By default, a secret is generated automatically from a cryptographically
 secure random source. Cipherforge prints the secret once — store it somewhere
 safe; it cannot be recovered.
 
+> **Format v8 — clean break.** This release writes and reads v8 files only. v7
+> files are rejected with exit code 3, and v8 files are not readable by v7
+> binaries. Keep a v7.2.3 binary (or migrate your archives) if you still need to
+> open data written by an earlier release.
+
 ---
 
 ## Documentation
@@ -145,16 +150,30 @@ Options:
   -e <path>    Encrypt a file or glob pattern
   -d <path>    Decrypt a .cfo file or glob pattern
   -o <file>    Output filename (requires a single input file)
+  -s, --secret-file <file>
+               Decrypt: read the secret from a file instead of the terminal
   -b, --base64      Wrap encrypted output in base64 armor (BEGIN/END markers,
                     68-char lines) for easy copy/paste (encrypt only)
   -i, --interactive Launch the full-screen terminal UI
-  -q, --quiet       Suppress all non-error output
+  -q, --quiet       Suppress all non-error output (including a correction notice)
   -f, --force       Overwrite output file if it already exists
   -h, --help        Show help text
   -v, --version     Show version information
 ```
 
 Only one of `-e` or `-d` may be used at a time.
+
+### Exit Codes
+
+| Code | Meaning |
+|---:|---|
+| 0 | Success |
+| 1 | Usage error or I/O failure |
+| 2 | The secret did not authenticate the file |
+| 3 | Not a valid `.cfo` file, unsupported version, or corrupt/tampered data |
+
+Scripts can distinguish a wrong secret (2) from a damaged archive (3) without
+parsing stderr.
 
 ### Examples
 
@@ -363,7 +382,7 @@ the archive.
 
 The generated secret is high-entropy random material and is used as HKDF input
 keying material. A random 16-byte **salt** is generated for each file and
-stored in the header. HKDF-SHA256 derives 64 bytes per file, so the salt makes
+stored in the header. HKDF-SHA256 derives 96 bytes per file, so the salt makes
 keys independent across files while retaining deterministic decryption.
 
 There is no password-based KDF because Cipherforge does not accept
@@ -372,16 +391,18 @@ and shown exactly once.
 
 ### Key Separation
 
-The HKDF-SHA256 expansion produces 64 bytes of key material per file, which is
-split into two non-overlapping keys:
+The HKDF-SHA256 expansion produces 96 bytes of key material per file, which is
+split into three non-overlapping keys:
 
 - **Bytes 0–31** → `encKey`: the AES-256-GCM encryption key
 - **Bytes 32–63** → `macKey`: the HMAC-SHA256 key used to authenticate the
   file trailer
+- **Bytes 64–95** → `commitKey`: the HMAC-SHA256 key used for the
+  key-commitment tag
 
-These two keys serve entirely different cryptographic roles and are never used
-interchangeably. Deriving both from the HKDF expansion provides proper domain
-separation — they are independent 256-bit outputs of the same PRF.
+Each key serves exactly one cryptographic role. v8 added `commitKey`; in v7 the
+commitment reused `encKey`, which was the one place the design did not separate
+keys.
 
 ### Encryption
 
@@ -439,14 +460,16 @@ Cipherforge provides authentication at two levels.
 16-byte tag that authenticates the ciphertext. Decryption of any segment
 fails immediately if the ciphertext has been modified. The
 **Additional Authenticated Data (AAD)** passed to the AEAD on each segment
-includes both the segment counter and the plaintext length:
+includes the segment counter, the plaintext length, and the file salt:
 
 ```
-AAD = uint64_big_endian(segment_index) || uint64_big_endian(plaintext_length)
+AAD = uint64_big_endian(segment_index) || uint64_big_endian(plaintext_length) || file_salt
 ```
 
 Binding the segment index to the AAD means an attacker cannot reorder segments
 — segment 3's tag will not validate if it is presented as segment 7. Binding
+the salt ties each segment to its file, so a segment cannot be transplanted into
+another file even if that file somehow shared a key.
 the plaintext length makes the AAD self-contained and robust to any future
 changes in how overhead is calculated.
 
@@ -458,9 +481,9 @@ the file at a segment boundary, or appending extra segments.
 written, a 72-byte trailer is appended:
 
 ```
-[Segment Count: 8 bytes] [HMAC-SHA256(macKey, "cipherforge-trailer-hmac-v7-aes256-gcm"
+[Segment Count: 8 bytes] [HMAC-SHA256(macKey, "cipherforge-trailer-hmac-v8-aes256-gcm"
 || suite || flags || salt || noncePrefix || segmentCount): 32 bytes]
-[Key-Commitment Tag: 32 bytes] HMAC-SHA256(encKey, "cipherforge-commitment-v2" || fileSalt)
+[Key-Commitment Tag: 32 bytes] HMAC-SHA256(commitKey, "cipherforge-commitment-v3" || fileSalt)
 ```
 
 The HMAC commits to the suite, flags, salt, nonce prefix, and
@@ -554,7 +577,7 @@ All multi-byte integer values are stored in **big-endian** byte order.
 | Field Name        | Data Type           | Length    | Value            |
 +-------------------+---------------------+-----------+------------------+
 | Magic             | byte array          | 9 bytes   | 0xC1PHRF0RGE     |
-| Version           | uint32 (big-endian) | 4 bytes   | 0x00000007       |
+| Version           | uint32 (big-endian) | 4 bytes   | 0x00000008       |
 | Suite             | uint8               | 1 byte    | AES-256-GCM      |
 | Flags             | uint8               | 1 byte    | 0x00             |
 | Salt              | byte array          | 16 bytes  | HKDF salt        |
@@ -580,7 +603,7 @@ All multi-byte integer values are stored in **big-endian** byte order.
 **Header** (35 bytes fixed):
 - `Magic` (8 bytes): `0xC1 0x50 0x48 0x52 0x46 0x30 0x52 0x47` — allows fast
   rejection of non-`.cfo` files before any key derivation is attempted
-- `Version` (4 bytes): format version, currently `0x00000007`
+- `Version` (4 bytes): format version, currently `0x00000008`
 - `Suite` (1 byte): `0x01` for AES-256-GCM
 - `Flags` (1 byte): reserved and must be zero
 - `Salt` (16 bytes): random HKDF salt, unique per file
@@ -594,14 +617,14 @@ size is 1,048,576 + 16 bytes (plaintext + AEAD overhead).
 
 **Trailer** (72 bytes fixed):
 - `Segment Count` (8 bytes): total number of segments written
-- `Trailer HMAC` (32 bytes): `HMAC-SHA256(macKey, "cipherforge-trailer-hmac-v7-aes256-gcm" || suite || flags || salt || noncePrefix || segmentCount)`
-- `Key-Commitment Tag` (32 bytes): `HMAC-SHA256(encKey, "cipherforge-commitment-v2" || fileSalt)`
+- `Trailer HMAC` (32 bytes): `HMAC-SHA256(macKey, "cipherforge-trailer-hmac-v8-aes256-gcm" || suite || flags || salt || noncePrefix || segmentCount)`
+- `Key-Commitment Tag` (32 bytes): `HMAC-SHA256(commitKey, "cipherforge-commitment-v3" || fileSalt)`
 
 The trailer is always at `EOF - 72`. The decoder seeks to this offset first,
 verifies the HMAC and key-commitment tag, then performs a single sequential
 read of the payload.
 
-**Header size**: 9 + 4 + 1 + 1 + 16 + 4 = **35 bytes** (v7)
+**Header size**: 9 + 4 + 1 + 1 + 16 + 4 = **35 bytes** (v8)
 **Minimum valid file size**: 35 (header) + 72 (trailer) = **107 bytes**
 **Overhead per segment**: 8 (length) + 16 (tag) = **24 bytes**  
 **File overhead**: 137 bytes + 24 bytes per segment
@@ -612,6 +635,11 @@ read of the payload.
 
 Cipherforge is designed so that an archive created today can be decrypted years
 or decades from now, even in the absence of the original binary.
+
+**Keep the matching binary for old archives.** Format versions do not
+interoperate. v8 rejects v7 files, so an archive written by an older release
+needs that release (or a re-encryption under v8) to be read. Archival guidance
+should record which format version produced each archive.
 
 **Binary portability.** Go compiles to self-contained static binaries with no
 runtime dependencies. A binary built for `linux/amd64` today will run on a
@@ -656,13 +684,14 @@ backdoor and no key escrow. It can, however, identify the secret when the value
 you supply differs from it by a single supported edit; see
 [Correcting a mistyped secret](#correcting-a-mistyped-secret).
 
-**Copies of the secret are not cleared automatically.** When the terminal UI
-copies a secret to the clipboard, and when the CLI prints a corrected secret to
-stderr, that copy lives outside Cipherforge's memory. Clipboard entries are not
-expired, overwritten, or locked: they remain readable by other applications and
-may be synchronized to other devices by clipboard-history or cloud-clipboard
-features. Clear the clipboard once you have stored the secret somewhere durable,
-and prefer a password manager or an encrypted file over the clipboard.
+**Clipboard copies are cleared on a timer, but still leave the process.** When
+the terminal UI copies a secret to the clipboard it schedules a clear 30 seconds
+later, and only performs it if the clipboard still holds that exact secret — an
+unrelated entry you copied in the meantime is left alone. Until that timer fires
+the secret remains readable by other applications and may be synchronized to
+other devices by clipboard-history or cloud-clipboard features. The CLI's
+corrected-secret notice is suppressed by `-q`. Prefer a password manager or an
+encrypted file over the clipboard.
 
 **The filename is not encrypted.** The `.cfo` extension is appended to the
 original filename. `payroll-2026.xlsx` becomes `payroll-2026.xlsx.cfo`. The
@@ -679,6 +708,20 @@ in-process memory exposure via zeroing and `mlock`, but it cannot protect
 against a compromised operating system, a hardware keylogger, or an attacker
 with live access to the machine's RAM. The threat model assumes a trustworthy
 execution environment.
+
+**Integrity is not provenance.** Cipherforge is symmetric: anyone who holds the
+generated secret can produce a `.cfo` file that verifies exactly as well as one
+you made yourself. A valid file proves that its contents have not been altered,
+not who created it.
+
+**There is no rollback protection.** An older valid `.cfo` encrypted under the
+same secret decrypts normally, so an attacker with write access to your storage
+can present a previous version of a document. If version ordering matters,
+record it outside Cipherforge.
+
+**The plaintext size is exact, not approximate.** The payload layout fixes the
+plaintext length precisely (the file size minus the fixed per-segment and file
+overhead), so anyone holding a `.cfo` knows the exact size of the original.
 
 **Authenticated encryption is not compression or steganography.** A `.cfo`
 file is identifiable as a Cipherforge archive by its magic bytes. Anyone who
@@ -738,7 +781,7 @@ Recommended flags for a reproducible, static release build:
 ```bash
 CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build \
   -mod=vendor -trimpath -buildvcs=false \
-  -ldflags "-s -w -X main.Version=7.2.3 -X main.GitCommit=$(git rev-parse --short HEAD 2>/dev/null || echo none)" \
+  -ldflags "-s -w -X main.Version=8.0.0 -X main.GitCommit=$(git rev-parse --short HEAD 2>/dev/null || echo none)" \
   -o cfo-darwin-arm64 ./cmd/cfo/
 ```
 
@@ -752,7 +795,7 @@ Notes:
 - `-mod=vendor` builds against the local `vendor/` tree (create it first with
   `go mod vendor`); omit it to use normal module resolution instead.
 - `-X main.Version` / `-X main.GitCommit` stamp the version and commit into the
-  binary (defaults: `7.2.3` and `none`).
+  binary (defaults: `8.0.0` and `none`).
 
 To build for all supported platforms on Unix-like shells:
 ```bash

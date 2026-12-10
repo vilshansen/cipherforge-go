@@ -93,3 +93,44 @@ func TestChecksumVerification(t *testing.T) {
 		t.Error("expected error for tampered armor (checksum mismatch)")
 	}
 }
+
+// TestDecodeReaderDecodesWithinTheLimit covers the normal path of the bounded
+// reader used by the CLI and TUI for armored input.
+func TestDecodeReaderDecodesWithinTheLimit(t *testing.T) {
+	original := []byte("small armored payload")
+	armored, err := EncodeBytes(original)
+	if err != nil {
+		t.Fatalf("EncodeBytes: %v", err)
+	}
+
+	got, err := DecodeReader(strings.NewReader(armored))
+	if err != nil {
+		t.Fatalf("DecodeReader: %v", err)
+	}
+	if !bytes.Equal(got, original) {
+		t.Errorf("got %q, want %q", got, original)
+	}
+}
+
+// TestDecodeReaderRejectsOversizedInput guards the memory-exhaustion bound: an
+// armored message larger than the limit must be refused before the whole thing
+// is buffered.
+func TestDecodeReaderRejectsOversizedInput(t *testing.T) {
+	orig := decodeLimit
+	decodeLimit = 64
+	defer func() { decodeLimit = orig }()
+
+	armored, err := EncodeBytes(bytes.Repeat([]byte("x"), 256))
+	if err != nil {
+		t.Fatalf("EncodeBytes: %v", err)
+	}
+	if len(armored) <= decodeLimit {
+		t.Fatalf("fixture is not larger than the test limit (%d <= %d)", len(armored), decodeLimit)
+	}
+
+	if _, err := DecodeReader(strings.NewReader(armored)); err == nil {
+		t.Fatal("expected oversized armored input to be rejected")
+	} else if !strings.Contains(err.Error(), "exceeds") {
+		t.Fatalf("error = %v, want it to mention the size limit", err)
+	}
+}

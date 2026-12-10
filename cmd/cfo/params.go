@@ -13,10 +13,21 @@ type params struct {
 	Operation   string   // "encrypt" or "decrypt"
 	Inputs      []string // expanded input file paths
 	Output      string   // -o override, or ""
+	SecretFile  string   // -s/--secret-file: read the secret from a file (decrypt only)
 	Quiet       bool
 	Force       bool
 	Base64      bool // wrap I/O in base64 transport encoding
 	Interactive bool // launch TUI instead of CLI mode
+}
+
+// isInputArg reports whether arg is a positional input: either the stdin
+// marker "-" or a filename that does not look like a flag.
+//
+// The length check is not cosmetic. The previous form indexed arg[0]
+// unconditionally, so an empty argument (an unset shell variable, for example)
+// panicked with "index out of range" instead of producing a usage error.
+func isInputArg(arg string) bool {
+	return arg == "-" || (len(arg) > 0 && arg[0] != '-')
 }
 
 // getParameters parses command-line arguments.
@@ -28,6 +39,8 @@ func getParameters() (params, error) {
 
 	for i := 0; i < len(args); i++ {
 		switch args[i] {
+		case "":
+			return params{}, fmt.Errorf("empty argument is not a valid filename")
 		case "-h", "--help":
 			showHelp()
 			os.Exit(0)
@@ -44,14 +57,14 @@ func getParameters() (params, error) {
 			p.Interactive = true
 		case "-e":
 			i++
-			for i < len(args) && (args[i] == "-" || args[i][0] != '-') {
+			for i < len(args) && isInputArg(args[i]) {
 				encryptInputs = append(encryptInputs, args[i])
 				i++
 			}
 			i--
 		case "-d":
 			i++
-			for i < len(args) && (args[i] == "-" || args[i][0] != '-') {
+			for i < len(args) && isInputArg(args[i]) {
 				decryptInputs = append(decryptInputs, args[i])
 				i++
 			}
@@ -62,10 +75,19 @@ func getParameters() (params, error) {
 			}
 			outputSeen = true
 			i++
-			if i >= len(args) || (args[i] != "-" && args[i][0] == '-') {
+			if i >= len(args) || !isInputArg(args[i]) {
 				return params{}, fmt.Errorf("-o requires an output filename")
 			}
 			p.Output = args[i]
+		case "-s", "--secret-file":
+			if p.SecretFile != "" {
+				return params{}, fmt.Errorf("-s/--secret-file may only be specified once")
+			}
+			i++
+			if i >= len(args) || !isInputArg(args[i]) {
+				return params{}, fmt.Errorf("-s/--secret-file requires a filename")
+			}
+			p.SecretFile = args[i]
 		default:
 			return params{}, fmt.Errorf("unknown argument: %s", args[i])
 		}
@@ -96,6 +118,17 @@ func getParameters() (params, error) {
 	// Decrypt from stdin is not supported.
 	if p.Operation == "decrypt" && len(p.Inputs) > 0 && p.Inputs[0] == "-" {
 		return params{}, fmt.Errorf("decrypt from stdin is not supported (seek required for trailer HMAC)")
+	}
+
+	// A secret file is a decryption input. Encryption always generates its own
+	// secret, and the TUI owns its secret prompt.
+	if p.SecretFile != "" {
+		if p.Operation != "decrypt" {
+			return params{}, fmt.Errorf("-s/--secret-file is only valid with -d (decryption)")
+		}
+		if p.Interactive {
+			return params{}, fmt.Errorf("-s/--secret-file cannot be combined with -i (the TUI reads the secret itself)")
+		}
 	}
 
 	return p, nil

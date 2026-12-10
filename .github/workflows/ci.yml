@@ -1,0 +1,98 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.x'
+          cache: true
+      - name: Build
+        run: go build ./...
+      - name: Vet
+        run: go vet ./...
+      - name: Test
+        run: go test ./... -count=1
+
+  gofmt:
+    name: gofmt
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.x'
+      - name: Check formatting
+        run: |
+          set -eu
+          # Some files are committed with CRLF in the index, so a Linux checkout
+          # can contain CRLF. Judge formatting on a CR-stripped copy so this job
+          # fails on formatting, not on line endings.
+          failed=0
+          while IFS= read -r f; do
+            tmp="$(mktemp)"
+            tr -d '\r' < "$f" > "$tmp"
+            if [ -n "$(gofmt -l "$tmp")" ]; then
+              echo "not gofmt-formatted: $f"
+              failed=1
+            fi
+            rm -f "$tmp"
+          done < <(git ls-files '*.go')
+          exit "$failed"
+
+  vulncheck:
+    name: govulncheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.x'
+      - name: Install govulncheck
+        run: go install golang.org/x/vuln/cmd/govulncheck@latest
+      - name: Scan
+        run: govulncheck ./...
+
+  fuzz:
+    name: fuzz (30s)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.x'
+      - name: Fuzz the decoder
+        run: go test ./pkg/cipherforge -run '^$' -fuzz FuzzDecrypt -fuzztime 30s
+      - name: Fuzz the secret repair search
+        run: go test ./pkg/cipherforge -run '^$' -fuzz FuzzRepairSecret -fuzztime 30s
+
+  reproducible:
+    name: reproducible build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.x'
+      - name: Build twice and compare
+        run: |
+          set -eu
+          CGO_ENABLED=0 go build -trimpath -buildvcs=false -o /tmp/cfo-1 ./cmd/cfo
+          CGO_ENABLED=0 go build -trimpath -buildvcs=false -o /tmp/cfo-2 ./cmd/cfo
+          sha256sum /tmp/cfo-1 /tmp/cfo-2
+          cmp /tmp/cfo-1 /tmp/cfo-2

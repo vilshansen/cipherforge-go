@@ -63,3 +63,40 @@ func Publish(stagingPath, destPath string, force bool) error {
 	}
 	return nil
 }
+
+// WipeAndRemove overwrites the file at path with zeros and then removes it.
+//
+// It exists for staged plaintext. os.Remove only unlinks the name: the data
+// stays on disk until the blocks are reused, so a file removed after a failed
+// decryption can still be recovered. Overwriting first shrinks that window.
+//
+// This is best-effort, not a guarantee. It cannot help if the process is
+// killed before it runs, and journaling or copy-on-write filesystems may retain
+// the original blocks regardless. It also cannot run at all on a file the
+// process no longer has open — callers must close first on Windows.
+func WipeAndRemove(path string) error {
+	f, err := os.OpenFile(path, os.O_WRONLY, 0)
+	if err != nil {
+		// Nothing to wipe; still try to remove so a stale staging file does not
+		// survive a permission problem.
+		_ = os.Remove(path)
+		return err
+	}
+	if info, serr := f.Stat(); serr == nil {
+		zeros := make([]byte, 64*1024)
+		var written int64
+		for written < info.Size() {
+			chunk := int64(len(zeros))
+			if remaining := info.Size() - written; remaining < chunk {
+				chunk = remaining
+			}
+			if _, werr := f.Write(zeros[:chunk]); werr != nil {
+				break
+			}
+			written += chunk
+		}
+		_ = f.Sync()
+	}
+	_ = f.Close()
+	return os.Remove(path)
+}

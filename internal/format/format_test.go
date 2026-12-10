@@ -40,8 +40,8 @@ func TestConstants(t *testing.T) {
 	if MagicSize != 9 {
 		t.Errorf("unexpected MagicSize: %d", MagicSize)
 	}
-	if FileVersion != 7 {
-		t.Errorf("FileVersion = %d, want 7", FileVersion)
+	if FileVersion != 8 {
+		t.Errorf("FileVersion = %d, want 8", FileVersion)
 	}
 	if HeaderSize != 35 {
 		t.Errorf("HeaderSize = %d, want 35", HeaderSize)
@@ -49,7 +49,7 @@ func TestConstants(t *testing.T) {
 }
 
 func TestTrailerSize(t *testing.T) {
-	// v6 trailer is 8 bytes (segment count) + 32 bytes (HMAC-SHA256) +
+	// v8 trailer is 8 bytes (segment count) + 32 bytes (HMAC-SHA256) +
 	// 32 bytes (key commitment) = 72 bytes
 	if TrailerSize != 8+HMACSize+KeyCommitSize {
 		t.Errorf("TrailerSize = %d, want %d", TrailerSize, 8+HMACSize+KeyCommitSize)

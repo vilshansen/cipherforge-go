@@ -5,6 +5,13 @@
 // and a CRC-24 checksum line before the footer.
 //
 // Decoding requires armored input; bare (un-armored) base64 is rejected.
+//
+// The armor is a transport wrapper, not a security boundary. The CRC-24 detects
+// accidental corruption only — it is unkeyed, cheap to recompute by anyone, and
+// optional on decode — and the header lines are not authenticated at all, so an
+// attacker can rewrite the Version or Download line without detection. Real
+// integrity and authenticity come from the AES-GCM tags inside the decoded
+// payload; nothing here should be trusted on its own.
 package armor
 
 import (
@@ -206,6 +213,33 @@ func DecodeBytes(data []byte) ([]byte, error) {
 		}
 	}
 	return base64.StdEncoding.DecodeString(body)
+}
+
+// MaxInputSize bounds the armored input a decoder will buffer, in bytes.
+//
+// Decoding holds the armored text, the base64 body and the decoded bytes in
+// memory at once, so an attacker-supplied multi-gigabyte message is a
+// memory-exhaustion primitive. The limit is well above anything worth pasting
+// or emailing; larger payloads should be transferred as binary .cfo files,
+// which stream and never need to be held whole.
+const MaxInputSize = 256 << 20 // 256 MiB
+
+// decodeLimit is the effective bound. It is a variable only so tests can lower
+// it; production code never changes it.
+var decodeLimit = MaxInputSize
+
+// DecodeReader reads at most MaxInputSize bytes from r and decodes them,
+// rejecting input that exceeds the limit. Prefer this over io.ReadAll +
+// DecodeBytes when the source is a file or other untrusted stream.
+func DecodeReader(r io.Reader) ([]byte, error) {
+	raw, err := io.ReadAll(io.LimitReader(r, int64(decodeLimit)+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(raw) > decodeLimit {
+		return nil, fmt.Errorf("armored input exceeds the %d MiB limit; decrypt the binary .cfo instead", decodeLimit>>20)
+	}
+	return DecodeBytes(raw)
 }
 
 // DecodeString decodes armored base64 back into bytes.

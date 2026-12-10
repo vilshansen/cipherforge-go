@@ -3,11 +3,44 @@ package tui
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/atotto/clipboard"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 )
+
+// clipboardClearDelay is how long a copied secret stays on the clipboard before
+// Cipherforge removes it again (only if nothing else has replaced it).
+const clipboardClearDelay = 30 * time.Second
+
+// clipboardWrite and clipboardRead are variables so tests can substitute a fake
+// clipboard: the real one is process-global and cannot be exercised in a test.
+var (
+	clipboardWrite = clipboard.WriteAll
+	clipboardRead  = clipboard.ReadAll
+)
+
+// clipboardExpiredMsg reports the outcome of the deferred clipboard clear.
+type clipboardExpiredMsg struct{ cleared bool }
+
+// clearClipboardAfter returns a command that waits d and then empties the
+// clipboard, but only if it still holds contents. Overwriting an unrelated
+// clipboard entry the user copied in the meantime would be worse than leaving
+// the secret in place.
+func clearClipboardAfter(d time.Duration, contents string) tea.Cmd {
+	return func() tea.Msg {
+		time.Sleep(d)
+		current, err := clipboardRead()
+		if err != nil || current != contents {
+			return clipboardExpiredMsg{cleared: false}
+		}
+		if err := clipboardWrite(""); err != nil {
+			return clipboardExpiredMsg{cleared: false}
+		}
+		return clipboardExpiredMsg{cleared: true}
+	}
+}
 
 // ResultsModel shows a summary after the operation completes.
 // If the password was auto-generated, it is displayed prominently here.
@@ -22,9 +55,12 @@ type ResultsModel struct {
 	textMode    bool
 	copiedPwd   bool
 	copiedOut   bool
-	scroll      int // line offset for the scrollable text view
-	width       int
-	height      int
+	// clipboardCleared records that the secret was removed from the clipboard
+	// by the automatic timer rather than by the user copying something else.
+	clipboardCleared bool
+	scroll           int // line offset for the scrollable text view
+	width            int
+	height           int
 
 	// correctedSecret is set when decryption succeeded only after a single-edit
 	// correction recovered the intended secret.
@@ -241,8 +277,10 @@ func (m ResultsModel) View() string {
 		b.WriteString("\n\n")
 		if m.copiedPwd {
 			b.WriteString(copiedStyle.Render("✓ Corrected secret copied to clipboard"))
+		} else if m.clipboardCleared {
+			b.WriteString(hintIndent.Render("Clipboard cleared automatically after 30 seconds"))
 		} else {
-			b.WriteString(hintIndent.Render("Press c to copy the corrected secret (clipboard not auto-cleared)"))
+			b.WriteString(hintIndent.Render("Press c to copy the corrected secret (cleared automatically)"))
 		}
 		b.WriteString("\n")
 	}
@@ -255,8 +293,10 @@ func (m ResultsModel) View() string {
 		b.WriteString("\n\n")
 		if m.copiedPwd {
 			b.WriteString(copiedStyle.Render("✓ Secret copied to clipboard"))
+		} else if m.clipboardCleared {
+			b.WriteString(hintIndent.Render("Clipboard cleared automatically after 30 seconds"))
 		} else {
-			b.WriteString(hintIndent.Render("Press c to copy the secret (clipboard not auto-cleared)"))
+			b.WriteString(hintIndent.Render("Press c to copy the secret (cleared automatically after 30s)"))
 		}
 		b.WriteString("\n")
 	}
@@ -290,14 +330,20 @@ func (m Model) updateResults(msg tea.Msg) (tea.Model, tea.Cmd) {
 			secret = m.results.correctedSecret
 		}
 		if secret != "" {
-			clipboard.WriteAll(secret)
+			if err := clipboardWrite(secret); err != nil {
+				return m, nil
+			}
 			m.results.copiedPwd = true
+			m.results.clipboardCleared = false
+			return m, clearClipboardAfter(clipboardClearDelay, secret)
 		}
 		return m, nil
 
 	case "C":
 		if m.results.outputText != "" {
-			clipboard.WriteAll(m.results.outputText)
+			if err := clipboardWrite(m.results.outputText); err != nil {
+				return m, nil
+			}
 			m.results.copiedOut = true
 		}
 		return m, nil
