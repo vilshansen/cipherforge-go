@@ -361,7 +361,7 @@ func decryptFile(inputFile, outputFile string, password []byte, quiet, force, ba
 	// filesystems is not atomic.
 	var out *os.File
 	if outputFile == "-" {
-		out, err = os.CreateTemp("", ".cfo-stdout-*")
+		out, err = createStdoutStaging()
 	} else {
 		out, err = os.CreateTemp(filepath.Dir(outputFile), ".cfo-decrypt-*")
 	}
@@ -454,6 +454,26 @@ func decryptFile(inputFile, outputFile string, password []byte, quiet, force, ba
 	}
 	published = true
 	return nil
+}
+
+// createStdoutStaging creates the file that plaintext is staged in before it is
+// streamed to stdout.
+//
+// It prefers the system temp directory, but falls back to the working directory:
+// hardened and sandboxed environments can deny a process write access to the
+// system temp directory, and a decryption to stdout should not fail merely
+// because of where its staging file lives. The file is removed (and wiped) as
+// usual once it has been published or the operation fails.
+func createStdoutStaging() (*os.File, error) {
+	f, err := os.CreateTemp("", ".cfo-stdout-*")
+	if err == nil {
+		return f, nil
+	}
+	fallback, ferr := os.CreateTemp(".", ".cfo-stdout-*")
+	if ferr != nil {
+		return nil, fmt.Errorf("temp directory: %v; working directory: %v", err, ferr)
+	}
+	return fallback, nil
 }
 
 // publishOutput moves the staged output into place and translates the shared

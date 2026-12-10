@@ -100,6 +100,12 @@
   `cfo -e file -o - 2> secret.txt` produced a two-line file that `-s` would then
   reject. The reminder is suppressed whenever the secret itself is on stderr
   (and under `-q`), making that stream a clean secret channel.
+- **Decrypting to stdout no longer requires a writable system temp directory.**
+  The staged plaintext was created with `os.CreateTemp("", …)`, so a hardened or
+  sandboxed environment that denies write access to `%TEMP%` failed the whole
+  decryption with "cannot create temp file for atomic decrypt: Access is
+  denied". Staging now falls back to the working directory when the temp
+  directory is unusable, and still removes (and wipes) the file afterwards.
 
 ### Documentation
 
