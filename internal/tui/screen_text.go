@@ -19,6 +19,19 @@ var textAreaStyle = lipgloss.NewStyle()
 // reassigns it.
 var maxTextLength = 100_000
 
+const (
+	// textAreaChrome is the horizontal space kept free around the textarea: the
+	// screen margin and the scrollbar column drawn beside it.
+	textAreaChrome = 6
+
+	// textAreaMinWidth is the narrowest usable textarea, even on tiny terminals.
+	textAreaMinWidth = 20
+
+	// textAreaMaxWidth keeps the input from stretching across very wide
+	// terminals where a long single line is harder to read.
+	textAreaMaxWidth = 110
+)
+
 // confirmStyle highlights the discard-confirmation prompt on the text screen.
 var confirmStyle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("220"))
 
@@ -28,9 +41,12 @@ type TextInputModel struct {
 	area           textarea.Model
 	confirmDiscard bool // true while asking to discard entered text
 	atLimit        bool // true when the value has reached maxTextLength
-	scrollY        int  // tracked viewport offset for the scrollbar
-	width          int
-	height         int
+	// pasteRejected is the size of a paste that was refused because it would
+	// have exceeded maxTextLength. Zero when the last edit was accepted.
+	pasteRejected int
+	scrollY       int // tracked viewport offset for the scrollbar
+	width         int
+	height        int
 }
 
 func NewTextInputModel(prompt string) TextInputModel {
@@ -150,8 +166,11 @@ func (m TextInputModel) withScrollbar(view string, total int) string {
 func (m *TextInputModel) SetSize(w, h int) {
 	m.width = w
 	m.height = h
-	m.area.SetWidth(70)
-	m.area.SetHeight(h - 8)
+	// Follow the terminal width. A fixed width either overflowed narrow
+	// terminals or left the textarea too small for a 68-column armored line,
+	// which is exactly what a pasted message looks like.
+	m.area.SetWidth(min(max(w-textAreaChrome, textAreaMinWidth), textAreaMaxWidth))
+	m.area.SetHeight(max(3, h-8))
 }
 
 func (m TextInputModel) Init() tea.Cmd {
@@ -173,6 +192,10 @@ func (m TextInputModel) View() string {
 
 	if m.confirmDiscard {
 		b.WriteString(confirmStyle.Render("Discard entered text?  y: discard  •  esc: keep editing"))
+	} else if m.pasteRejected > 0 {
+		b.WriteString(confirmStyle.Render(fmt.Sprintf(
+			"Pasted text is too large (%d characters, limit %d). Use the file screen for large messages.",
+			m.pasteRejected, maxTextLength)))
 	} else if m.atLimit {
 		b.WriteString(confirmStyle.Render(fmt.Sprintf("Maximum message length reached (%d chars)", maxTextLength)))
 	} else {
@@ -208,6 +231,17 @@ func (m Model) updateTextInput(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 
+	// A paste that would exceed the limit is refused outright rather than
+	// truncated. A truncated armored message fails its checksum or base64
+	// decode, which presents as "corrupt input" instead of a size limit.
+	if key.Paste {
+		if m.textInput.area.Length()+len(key.Runes) > maxTextLength {
+			m.textInput.pasteRejected = len(key.Runes)
+			return m, nil
+		}
+		m.textInput.pasteRejected = 0
+	}
+
 	switch key.String() {
 	case "esc":
 		if strings.TrimSpace(m.textInput.area.Value()) == "" {
@@ -219,6 +253,10 @@ func (m Model) updateTextInput(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case "ctrl+s":
+		if m.textInput.pasteRejected > 0 {
+			m.showError(fmt.Errorf("pasted text exceeds the %d-character limit; nothing was inserted", maxTextLength))
+			return m, nil
+		}
 		m.inputText = m.textInput.area.Value()
 		if strings.TrimSpace(m.inputText) == "" {
 			m.showError(fmt.Errorf("input cannot be empty"))
@@ -258,6 +296,9 @@ func (m Model) updateTextInput(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	var cmd tea.Cmd
 	m.textInput.area, cmd = m.textInput.area.Update(msg)
+	// Any accepted edit supersedes an earlier refused paste, so the warning
+	// goes away once the user types or pastes something that fits.
+	m.textInput.pasteRejected = 0
 	m.textInput.refreshLimit()
 	m.textInput.syncScroll()
 	return m, cmd

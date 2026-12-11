@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **The text screen follows the terminal width, and oversized pastes are no
+  longer silently truncated.** The textarea was fixed at 70 columns, so it
+  overflowed terminals narrower than 72 and left only 68 usable columns on an
+  80-column terminal — exactly the width of an armored line, so pasted armor
+  always soft-wrapped. It now sizes with the terminal (clamped, leaving room for
+  the scrollbar). Separately, a paste longer than the 100,000-character limit
+  was cut off by the textarea's `CharLimit`, which removed the end of an armored
+  message and surfaced as "armor checksum mismatch (corrupt or altered input)" or
+  illegal base64. A paste that would exceed the limit is now refused as a whole,
+  the screen says so and points at the file screen, and `ctrl+s` will not
+  continue after a refused paste. `ctrl+s` still accepts a paste that fits
+  exactly.
+
 ## v8.0.0 (2026-12-11)
 
 ### Breaking
