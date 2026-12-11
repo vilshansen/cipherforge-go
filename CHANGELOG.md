@@ -1,6 +1,6 @@
 # Changelog
 
-## v8.0.0 (unreleased)
+## v8.0.0 (2026-12-11)
 
 ### Breaking
 
