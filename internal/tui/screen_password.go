@@ -232,8 +232,10 @@ func (m *PasswordModel) toggleFocused() {
 func (m Model) confirmPassword() (tea.Model, tea.Cmd) {
 	if m.operation == "encrypt" {
 		m.passwordEntry.regenerate()
-		m.password = []byte(m.passwordEntry.genPassword)
+		// genPassword is the display form the user copies (no separators); the
+		// key form carries them, so files from older versions stay compatible.
 		m.genPassword = m.passwordEntry.genPassword
+		m.password = crypto.SecretForKey([]byte(m.passwordEntry.genPassword))
 	} else {
 		inputVal := m.passwordEntry.passwordInput.Value()
 		if inputVal == "" {

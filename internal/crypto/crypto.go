@@ -60,19 +60,21 @@ const (
 	// evenly by SecretGroupSize, so the displayed secret has no ragged tail.
 	SecretLength = 52
 
-	// SecretGroupSize is the number of characters between separators in a
-	// generated secret. Grouping is for readability only.
+	// SecretGroupSize is the number of characters between separators in the
+	// canonical key form of a generated secret. The secret handed to the user
+	// has no separators at all (so it is a single, easy-to-copy string); the
+	// separators exist only in the key form that recognising separator-less
+	// input rebuilds.
 	SecretGroupSize = 4
 
-	// SecretSeparator separates the character groups of a generated secret. It is
-	// part of the secret string: a secret is used exactly as displayed, so the
-	// separators must not be stripped.
+	// SecretSeparator separates the character groups of the canonical key form.
+	// It is part of that form: callers that use it must use it exactly. The
+	// displayed secret never contains it.
 	SecretSeparator = '-'
 
 	// SecretDisplayLength is the length of a generated secret as displayed:
-	// SecretLength characters plus one separator per group boundary. The final
-	// group may be shorter than SecretGroupSize.
-	SecretDisplayLength = SecretLength + (SecretLength-1)/SecretGroupSize
+	// SecretLength characters and no separators.
+	SecretDisplayLength = SecretLength
 )
 
 // DeriveKeys derives three independent 32-byte keys directly from the generated
@@ -137,21 +139,21 @@ func splitKeyTriple(raw []byte, lock bool) (encKey, macKey, commitKey []byte) {
 func GenerateSalt() ([]byte, error) { return randRead(SaltSize) }
 
 // GenerateSecret generates a new encryption secret: SecretLength random
-// characters from CharacterPool, grouped by GroupSecret for readability.
+// characters from CharacterPool, with no separators, so it can be copied and
+// pasted as one string.
 //
-// The returned slice is the secret in full — separators included — and is ready
-// to be used as key material. The caller owns it and must zero it with
+// The returned slice is the secret exactly as the user receives it. Callers
+// pass it through SecretForKey before deriving keys: the key form carries the
+// display separators, so secrets issued by older versions and files they
+// encrypted keep working. The caller owns the slice and must zero it with
 // ZeroBytes when done.
 func GenerateSecret() ([]byte, error) {
 	raw, err := GenerateSecurePassword(SecretLength, CharacterPool)
 	if err != nil {
 		return nil, err
 	}
-	defer ZeroBytes(raw)
-
-	secret := GroupSecret(raw)
-	MlockBytes(secret)
-	return secret, nil
+	MlockBytes(raw)
+	return raw, nil
 }
 
 // GroupSecret inserts SecretSeparator between every SecretGroupSize characters
@@ -230,6 +232,34 @@ func NormalizeTypedSecret(secret []byte) []byte {
 		return canonical
 	}
 	return uppercaseASCII(secret)
+}
+
+// DisplaySecret returns the user-facing form of a secret: the characters with
+// the display separators removed. It only rewrites generated-secret shapes, so
+// a passphrase containing a hyphen is returned untouched. Generated secrets are
+// already handed out in this form; it is used for a repaired secret, which the
+// library returns in canonical key form.
+func DisplaySecret(secret []byte) []byte {
+	if _, ok := CanonicalSecret(secret); !ok {
+		return secret
+	}
+	out := make([]byte, 0, len(secret))
+	for _, c := range secret {
+		if c != SecretSeparator {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// SecretForKey returns the canonical key form of a generated secret: the same
+// characters with the standard separators. A value that is not shaped like a
+// generated secret is returned unchanged, so a passphrase keeps its exact bytes.
+func SecretForKey(secret []byte) []byte {
+	if canonical, ok := CanonicalSecret(secret); ok {
+		return canonical
+	}
+	return secret
 }
 
 // uppercaseASCII returns an ASCII-uppercased copy of s.

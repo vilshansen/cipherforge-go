@@ -254,7 +254,7 @@ func TestCharacterPoolIsUppercaseAndDigitsOnly(t *testing.T) {
 	}
 }
 
-func TestGenerateSecretIsGroupedPoolCharacters(t *testing.T) {
+func TestGenerateSecretIsSeparatorFree(t *testing.T) {
 	secret, err := GenerateSecret()
 	if err != nil {
 		t.Fatalf("GenerateSecret() error = %v", err)
@@ -263,29 +263,12 @@ func TestGenerateSecretIsGroupedPoolCharacters(t *testing.T) {
 	if len(secret) != SecretDisplayLength {
 		t.Fatalf("len(secret) = %d, want %d", len(secret), SecretDisplayLength)
 	}
-	if secret[len(secret)-1] == SecretSeparator {
-		t.Error("secret must not end with a separator")
+	if strings.ContainsRune(string(secret), SecretSeparator) {
+		t.Errorf("generated secret contains a separator: %q", secret)
 	}
-
-	groups := strings.Split(string(secret), string(SecretSeparator))
-	wantGroups := (SecretLength + SecretGroupSize - 1) / SecretGroupSize
-	if len(groups) != wantGroups {
-		t.Fatalf("got %d groups, want %d", len(groups), wantGroups)
-	}
-	for i, group := range groups {
-		// Every group is full except possibly the last, which holds the
-		// remainder when SecretLength is not a multiple of the group size.
-		wantLen := SecretGroupSize
-		if i == len(groups)-1 {
-			wantLen = SecretLength - (len(groups)-1)*SecretGroupSize
-		}
-		if len(group) != wantLen {
-			t.Errorf("group %d = %q, want %d characters", i, group, wantLen)
-		}
-		for _, c := range group {
-			if !strings.ContainsRune(CharacterPool, c) {
-				t.Errorf("group %d contains %q, which is outside CharacterPool", i, c)
-			}
+	for _, c := range secret {
+		if !strings.ContainsRune(CharacterPool, rune(c)) {
+			t.Errorf("secret contains %q, which is outside CharacterPool", c)
 		}
 	}
 
@@ -319,4 +302,29 @@ func TestWipeKeyZeroesBytes(t *testing.T) {
 	}
 	WipeKey(nil)
 	WipeKey([]byte{})
+}
+
+// TestSecretForKeyAndDisplay covers the two forms: the display form handed to
+// the user has no separators, and the key form restores them.
+func TestSecretForKeyAndDisplay(t *testing.T) {
+	base := []byte(withoutSeparators(canonicalSecret))
+	if got := string(SecretForKey(base)); got != canonicalSecret {
+		t.Errorf("SecretForKey(display form) = %q, want %q", got, canonicalSecret)
+	}
+	if got := string(SecretForKey([]byte(canonicalSecret))); got != canonicalSecret {
+		t.Errorf("SecretForKey(key form) = %q, want unchanged %q", got, canonicalSecret)
+	}
+	if got := string(DisplaySecret([]byte(canonicalSecret))); got != string(base) {
+		t.Errorf("DisplaySecret(key form) = %q, want %q", got, base)
+	}
+
+	// A passphrase is not generated-secret shaped and must pass through both
+	// helpers untouched.
+	const passphrase = "Mixed-Case passphrase with spaces !#?"
+	if got := string(SecretForKey([]byte(passphrase))); got != passphrase {
+		t.Errorf("SecretForKey(passphrase) = %q, want unchanged", got)
+	}
+	if got := string(DisplaySecret([]byte(passphrase))); got != passphrase {
+		t.Errorf("DisplaySecret(passphrase) = %q, want unchanged", got)
+	}
 }

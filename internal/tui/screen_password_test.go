@@ -1,6 +1,11 @@
 package tui
 
-import "testing"
+import (
+	"strings"
+	"testing"
+
+	"github.com/vilshansen/cipherforge-go/internal/crypto"
+)
 
 // TestConfirmPasswordUppercasesTypedSecret covers the case-insensitive entry
 // rule: generated secrets are uppercase, so typing one in lowercase must work.
@@ -57,5 +62,29 @@ func TestConfirmPasswordAcceptsSecretWithoutDashes(t *testing.T) {
 
 	if string(nm.password) != want {
 		t.Errorf("password = %q, want the regrouped %q", nm.password, want)
+	}
+}
+
+// TestConfirmPasswordEncryptSeparatesDisplayAndKey covers the two forms on the
+// encryption path: the user is shown the separator-free secret, while the key
+// used for derivation carries the separators for compatibility.
+func TestConfirmPasswordEncryptSeparatesDisplayAndKey(t *testing.T) {
+	m := Model{
+		operation:     "encrypt",
+		textMode:      true,
+		passwordEntry: NewPasswordModel("encrypt", "text input"),
+	}
+
+	got, _ := m.confirmPassword()
+	nm := got.(Model)
+
+	if len(nm.genPassword) != crypto.SecretDisplayLength {
+		t.Errorf("displayed secret length = %d, want %d", len(nm.genPassword), crypto.SecretDisplayLength)
+	}
+	if strings.ContainsRune(nm.genPassword, crypto.SecretSeparator) {
+		t.Errorf("displayed secret contains a separator: %q", nm.genPassword)
+	}
+	if string(crypto.DisplaySecret(nm.password)) != nm.genPassword {
+		t.Errorf("key form %q does not correspond to display form %q", nm.password, nm.genPassword)
 	}
 }

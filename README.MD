@@ -130,7 +130,7 @@ the original. The original file is not modified or removed.
 
 ```
 cfo: Save this generated secret — it cannot be recovered.
-7QK2-9XZ4-RT6H-N3VW-8BDF-5GJ2-MNPQ-RSTU-VWXY-Z345-678M-NPQR-STUV
+7QK29XZ4RT6HN3VW8BDF5GJ2MNPQRSTUVWXYZ345678MNPQRSTUV
 ```
 
 **Decrypt a file:**
@@ -278,7 +278,7 @@ When a candidate matches, decryption continues with it:
 
 ```
 cfo: warning: The supplied secret did not authenticate archive.cfo, but a single-edit correction does. Update your stored copy.
-cfo: corrected secret: 7QK2-9XZ4-RT6H-N3VW-8BDF-5GJ2-MNPQ-RSTU-VWXY-Z345-678M-NPQR-STUV
+cfo: corrected secret: 7QK29XZ4RT6HN3VW8BDF5GJ2MNPQRSTUVWXYZ345678MNPQRSTUV
 ```
 
 A candidate is accepted only when it reproduces the file's 256-bit key-commitment
@@ -364,17 +364,17 @@ uppercase letters and digits are used, and the pool excludes both members of
 every confusable pair (`0`/`O`, `1`/`I`/`L`), so a secret can be read aloud or
 transcribed from paper without ambiguity.
 
-For readability the characters are printed in dash-separated groups of four. The
-dashes are cosmetic on input: a secret shaped like a generated one is uppercased
-and regrouped, so `7QK2-9XZ4-…`, `7QK29XZ4…` and their lowercase forms all work.
-Secret files are treated the same way; anything that is not shaped like a
-generated secret (a passphrase) is used exactly as stored.
+It is printed as a single string with no separators, so it can be copied and
+pasted without editing. Case and dashes are still optional when entering a
+secret: a value shaped like a generated one is uppercased and canonicalised, so
+`7QK29XZ4…`, `7QK2-9XZ4…` and their lowercase forms all decrypt. Secret files
+are treated the same way; anything that is not shaped like a generated secret
+(a passphrase) is used exactly as stored.
 
 **Why 52 characters?** Each character carries about 4.95 bits of entropy
 (log₂ 31 ≈ 4.95), so 52 characters give ~257.6 bits — above the 256-bit strength
-of the encryption key, while 51 characters would be only ~252.7 bits. 52 also
-divides evenly by the group size, so the displayed secret has no ragged tail.
-Only the characters contribute entropy; the separators do not.
+of the encryption key, while 51 characters would be only ~252.7 bits. Only the
+characters contribute entropy.
 
 **Rejection sampling** is used during generation to eliminate modulo bias.
 `crypto/rand.Int` draws an unbiased random integer in [0, poolSize), avoiding
@@ -383,7 +383,7 @@ introduce. The result is a perfectly uniform distribution across all 31
 characters.
 
 ```
-7QK2-9XZ4-RT6H-N3VW-8BDF-5GJ2-MNPQ-RSTU-VWXY-Z345-678M-NPQR-STUV
+7QK29XZ4RT6HN3VW8BDF5GJ2MNPQRSTUVWXYZ345678MNPQRSTUV
 ```
 
 The generated secret is emitted once, at the time of encryption, and is the

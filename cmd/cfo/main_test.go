@@ -626,8 +626,10 @@ func TestDecryptFileRepairsSingleCharacterSecretTypo(t *testing.T) {
 	if !bytes.Contains(stderrBytes, []byte(wantWarning)) {
 		t.Errorf("stderr missing the correction warning\n want: %q\n got:  %q", wantWarning, stderrBytes)
 	}
-	if !bytes.Contains(stderrBytes, secret) {
-		t.Errorf("expected the corrected secret on stderr, got %q", stderrBytes)
+	// The corrected secret is shown in the display form: no separators.
+	wantDisplay := bytes.ReplaceAll(secret, []byte("-"), nil)
+	if !bytes.Contains(stderrBytes, wantDisplay) {
+		t.Errorf("expected the corrected secret (display form) on stderr, got %q", stderrBytes)
 	}
 
 	got, err := os.ReadFile(outPath)

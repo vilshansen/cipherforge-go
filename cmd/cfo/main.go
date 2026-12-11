@@ -85,8 +85,10 @@ func init() {
 }
 
 // Generated secrets come from crypto.GenerateSecret: crypto.SecretLength random
-// characters drawn from crypto.CharacterPool and grouped by crypto.GroupSecret.
-// The separators are part of the secret, so it is used exactly as displayed.
+// characters drawn from crypto.CharacterPool, with no separators, so the user
+// can copy and paste them as a single string. The key form used for encryption
+// carries the display separators (crypto.SecretForKey), so secrets issued by
+// earlier versions and the files they encrypted keep working.
 
 func main() {
 	// Always show help for -h/--help, version for -v/--version.
@@ -223,6 +225,9 @@ func processFile(operation, inputFile, outputFile string, password []byte, quiet
 // (BEGIN/END markers, 68-char lines) for easy copy/paste. On failure, the
 // output file is automatically removed.
 func encryptFile(inputFile, outputFile string, password []byte, quiet, force, base64 bool) error {
+	// The displayed secret has no separators; derive from the canonical key form
+	// so files encrypted with the older, separated secret form stay compatible.
+	password = crypto.SecretForKey(password)
 	// Open input. os.Stdin is a global *os.File for standard input (like System.in).
 	var in *os.File
 	if inputFile == "-" {
@@ -402,7 +407,9 @@ func decryptFile(inputFile, outputFile string, password []byte, quiet, force, ba
 				ui.PrintWarning(fmt.Sprintf(
 					"The supplied secret did not authenticate %s, but a single-edit correction does. "+
 						"Update your stored copy.", filepath.Base(inputFile)))
-				fmt.Fprintf(os.Stderr, "cfo: corrected secret: %s\n", corrected)
+				display := crypto.DisplaySecret(corrected)
+				fmt.Fprintf(os.Stderr, "cfo: corrected secret: %s\n", display)
+				crypto.ZeroBytes(display)
 			}
 			defer crypto.ZeroBytes(corrected)
 
@@ -678,9 +685,9 @@ func showHelp() {
 	fmt.Println("  3  not a valid .cfo file, unsupported version, or corrupt/tampered data")
 
 	fmt.Println("\nNotes:")
-	fmt.Println("  The generated secret is 52 characters shown in dash-separated groups of")
-	fmt.Println("  four — copy it as displayed; it cannot be recovered. Case and the dashes")
-	fmt.Println("  are optional when entering a secret, at the prompt or from a file.")
+	fmt.Println("  The generated secret is 52 characters with no separators — copy it as one")
+	fmt.Println("  string; it cannot be recovered. Case and dashes are optional when entering")
+	fmt.Println("  a secret, at the prompt or from a file.")
 	fmt.Println("  With -o -, the generated secret is written to stderr so that it never")
 	fmt.Println("  shares the stdout stream that carries the ciphertext.")
 	fmt.Println("  Keys are derived per file with HKDF-SHA256; there is no password KDF to tune.")

@@ -11,12 +11,15 @@
   three-character tail that groups of five left behind. Displayed secrets are
   now 64 characters, e.g.
   `7QK2-9XZ4-RT6H-N3VW-8BDF-5GJ2-MNPQ-RSTU-VWXY-Z345-678M-NPQR-STUV`.
+- **Generated secrets are a single 52-character string with no separators.**
+  Copying and pasting no longer needs editing: `7QK29XZ4…` is the whole secret.
+  The key form used for derivation still carries the display separators
+  internally, so files made with earlier secrets keep decrypting.
 - **Secrets are case-insensitive and dashes are optional when entering them.**
-  A value shaped like a generated secret is uppercased and regrouped, so
-  `7QK2-9XZ4-…`, `7QK29XZ4…` and their lowercase forms all decrypt — from the
+  A value shaped like a generated secret is uppercased and canonicalised, so
+  `7QK29XZ4…`, `7QK2-9XZ4…` and their lowercase forms all decrypt — from the
   prompt or from a secret file (`-s`). Values that are not shaped like a
-  generated secret (passphrases) are used exactly as stored, and the derived key
-  is unchanged, so every existing file keeps decrypting.
+  generated secret (passphrases) are used exactly as stored.
 
 ### Fixed
 
