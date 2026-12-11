@@ -86,9 +86,8 @@ func init() {
 
 // Generated secrets come from crypto.GenerateSecret: crypto.SecretLength random
 // characters drawn from crypto.CharacterPool, with no separators, so the user
-// can copy and paste them as a single string. The key form used for encryption
-// carries the display separators (crypto.SecretForKey), so secrets issued by
-// earlier versions and the files they encrypted keep working.
+// can copy and paste them as a single string. The secret is used exactly as
+// generated; there is no alternate or legacy form.
 
 func main() {
 	// Always show help for -h/--help, version for -v/--version.
@@ -225,9 +224,6 @@ func processFile(operation, inputFile, outputFile string, password []byte, quiet
 // (BEGIN/END markers, 68-char lines) for easy copy/paste. On failure, the
 // output file is automatically removed.
 func encryptFile(inputFile, outputFile string, password []byte, quiet, force, base64 bool) error {
-	// The displayed secret has no separators; derive from the canonical key form
-	// so files encrypted with the older, separated secret form stay compatible.
-	password = crypto.SecretForKey(password)
 	// Open input. os.Stdin is a global *os.File for standard input (like System.in).
 	var in *os.File
 	if inputFile == "-" {
@@ -407,9 +403,7 @@ func decryptFile(inputFile, outputFile string, password []byte, quiet, force, ba
 				ui.PrintWarning(fmt.Sprintf(
 					"The supplied secret did not authenticate %s, but a single-edit correction does. "+
 						"Update your stored copy.", filepath.Base(inputFile)))
-				display := crypto.DisplaySecret(corrected)
-				fmt.Fprintf(os.Stderr, "cfo: corrected secret: %s\n", display)
-				crypto.ZeroBytes(display)
+				fmt.Fprintf(os.Stderr, "cfo: corrected secret: %s\n", corrected)
 			}
 			defer crypto.ZeroBytes(corrected)
 
@@ -552,11 +546,9 @@ func resolvePassword(operation string, ciphertextToStdout bool, secretFile strin
 			return nil, err
 		}
 		if len(p) > 0 {
-			// Generated secrets are uppercase, digits and separators only, so
-			// accepting lowercase removes a needless source of "wrong secret"
-			// failures. The separators are optional too: NormalizeTypedSecret
-			// re-inserts them when they are missing.
-			normalized := crypto.NormalizeTypedSecret(p)
+			// Generated secrets are uppercase letters and digits, so accepting
+			// lowercase removes a needless source of "wrong secret" failures.
+			normalized := crypto.UppercaseTypedSecret(p)
 			crypto.ZeroBytes(p)
 			return normalized, nil
 		}
@@ -567,11 +559,9 @@ func resolvePassword(operation string, ciphertextToStdout bool, secretFile strin
 // readSecretFile reads a secret from a file rather than the terminal, keeping it
 // out of shell history and out of the terminal's scrollback.
 //
-// Trailing CR/LF is stripped (text editors add it). A value shaped like a
-// generated secret is canonicalised, so it can be stored with or without the
-// display separators and in any case; anything else is used byte-for-byte, so a
-// case-sensitive passphrase survives. The raw read buffer is wiped before
-// returning, and the returned slice is locked.
+// Trailing CR/LF is stripped (text editors add it); nothing else is changed, so
+// the secret is used byte-for-byte as stored. The raw read buffer is wiped
+// before returning, and the returned slice is locked.
 func readSecretFile(path string) ([]byte, error) {
 	info, err := os.Stat(path)
 	if err != nil {
@@ -593,13 +583,6 @@ func readSecretFile(path string) ([]byte, error) {
 
 	secret := append([]byte(nil), trimmed...)
 	crypto.ZeroBytes(raw)
-	// A secret saved from the displayed form is already canonical; one stored
-	// without the separators is regrouped, so both work. Anything that does not
-	// look like a generated secret (a passphrase) is kept byte-for-byte.
-	if canonical, ok := crypto.CanonicalSecret(secret); ok {
-		crypto.ZeroBytes(secret)
-		secret = canonical
-	}
 	crypto.MlockBytes(secret)
 	return secret, nil
 }
@@ -686,8 +669,8 @@ func showHelp() {
 
 	fmt.Println("\nNotes:")
 	fmt.Println("  The generated secret is 52 characters with no separators — copy it as one")
-	fmt.Println("  string; it cannot be recovered. Case and dashes are optional when entering")
-	fmt.Println("  a secret, at the prompt or from a file.")
+	fmt.Println("  string; it cannot be recovered. Lowercase is accepted when typing it;")
+	fmt.Println("  secret files are read exactly as stored.")
 	fmt.Println("  With -o -, the generated secret is written to stderr so that it never")
 	fmt.Println("  shares the stdout stream that carries the ciphertext.")
 	fmt.Println("  Keys are derived per file with HKDF-SHA256; there is no password KDF to tune.")

@@ -407,8 +407,8 @@ func TestHelpVersionFlags(t *testing.T) {
 func TestResolvePasswordKeepsSecretOffCiphertextStream(t *testing.T) {
 	secret, stdoutBytes, stderrBytes := resolvePasswordCaptured(t, true)
 
-	if len(secret) != crypto.SecretDisplayLength {
-		t.Fatalf("secret length = %d, want %d", len(secret), crypto.SecretDisplayLength)
+	if len(secret) != crypto.SecretLength {
+		t.Fatalf("secret length = %d, want %d", len(secret), crypto.SecretLength)
 	}
 	if bytes.Contains(stdoutBytes, secret) {
 		t.Errorf("CF70-001: generated secret leaked into the stdout ciphertext stream")
@@ -598,13 +598,13 @@ func decryptToStdout(t *testing.T, cipherPath string, secret []byte) ([]byte, er
 // secret is corrected automatically: the file's key-commitment tag lets the CLI
 // find the intended secret rather than failing the decryption.
 func TestDecryptFileRepairsSingleCharacterSecretTypo(t *testing.T) {
-	secret := []byte("7QK2-9XZ4-RT6H-N3VW-8BDF-5GJ2-MNPQ-RSTU-VWXY-Z345-678M-NPQR-STUV")
+	secret := []byte("7QK29XZ4RT6HN3VW8BDF5GJ2MNPQRSTUVWXYZ345678MNPQRSTUV")
 	plaintext := []byte("recover this")
 
 	cipherPath := encryptForTest(t, plaintext, secret)
 
 	// One character wrong: the final "k" typed as "q".
-	typo := []byte("7QK2-9XZ4-RT6H-N3VW-8BDF-5GJ2-MNPQ-RSTU-VWXY-Z345-678M-NPQR-STUH")
+	typo := []byte("7QK29XZ4RT6HN3VW8BDF5GJ2MNPQRSTUVWXYZ345678MNPQRSTUH")
 	outPath := filepath.Join(t.TempDir(), "recovered.bin")
 
 	var decryptErr error
@@ -626,10 +626,8 @@ func TestDecryptFileRepairsSingleCharacterSecretTypo(t *testing.T) {
 	if !bytes.Contains(stderrBytes, []byte(wantWarning)) {
 		t.Errorf("stderr missing the correction warning\n want: %q\n got:  %q", wantWarning, stderrBytes)
 	}
-	// The corrected secret is shown in the display form: no separators.
-	wantDisplay := bytes.ReplaceAll(secret, []byte("-"), nil)
-	if !bytes.Contains(stderrBytes, wantDisplay) {
-		t.Errorf("expected the corrected secret (display form) on stderr, got %q", stderrBytes)
+	if !bytes.Contains(stderrBytes, secret) {
+		t.Errorf("expected the corrected secret on stderr, got %q", stderrBytes)
 	}
 
 	got, err := os.ReadFile(outPath)
@@ -645,12 +643,12 @@ func TestDecryptFileRepairsSingleCharacterSecretTypo(t *testing.T) {
 // happens and the plaintext is still produced, but nothing secret reaches
 // stderr — which is routinely captured into logs and CI transcripts.
 func TestDecryptFileQuietSuppressesCorrectedSecret(t *testing.T) {
-	secret := []byte("7QK2-9XZ4-RT6H-N3VW-8BDF-5GJ2-MNPQ-RSTU-VWXY-Z345-678M-NPQR-STUV")
+	secret := []byte("7QK29XZ4RT6HN3VW8BDF5GJ2MNPQRSTUVWXYZ345678MNPQRSTUV")
 	plaintext := []byte("quiet correction")
 	cipherPath := encryptForTest(t, plaintext, secret)
 
 	// One character wrong: the final "k" typed as "q".
-	typo := []byte("7QK2-9XZ4-RT6H-N3VW-8BDF-5GJ2-MNPQ-RSTU-VWXY-Z345-678M-NPQR-STUH")
+	typo := []byte("7QK29XZ4RT6HN3VW8BDF5GJ2MNPQRSTUVWXYZ345678MNPQRSTUH")
 	outPath := filepath.Join(t.TempDir(), "quiet.bin")
 
 	var decryptErr error
@@ -681,7 +679,7 @@ func TestDecryptFileQuietSuppressesCorrectedSecret(t *testing.T) {
 // nearby variant authenticates, the original failure is reported and no output
 // file is produced.
 func TestDecryptFileLeavesAnUnrecoverableSecretAlone(t *testing.T) {
-	secret := []byte("7QK2-9XZ4-RT6H-N3VW-8BDF-5GJ2-MNPQ-RSTU-VWXY-Z345-678M-NPQR-STUV")
+	secret := []byte("7QK29XZ4RT6HN3VW8BDF5GJ2MNPQRSTUVWXYZ345678MNPQRSTUV")
 	cipherPath := encryptForTest(t, []byte("payload"), secret)
 
 	wrong := []byte("Zq7vT-bN2wX-9kPmR-4sJhL-cF6yD-gK8uE-aW3nZ-xV5tB-mQ2rS")
@@ -754,12 +752,12 @@ func TestExitCodeFor(t *testing.T) {
 	}
 }
 
-// TestResolvePasswordFromSecretFile covers -s/--secret-file: the trailing newline
-// is stripped and a generated-secret shape is canonicalised.
+// TestResolvePasswordFromSecretFile covers -s/--secret-file: the secret is read
+// byte-for-byte from the file with only the trailing newline stripped.
 func TestResolvePasswordFromSecretFile(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "secret.txt")
-	want := "7QK2-9XZ4-RT6H-N3VW-8BDF-5GJ2-MNPQ-RSTU-VWXY-Z345-678M-NPQR-STUV"
+	want := "7QK29XZ4RT6HN3VW8BDF5GJ2MNPQRSTUVWXYZ345678MNPQRSTUV"
 	if err := os.WriteFile(path, []byte(want+"\r\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -794,7 +792,7 @@ func TestResolvePasswordReportsMissingSecretFile(t *testing.T) {
 // TestDecryptWithSecretFileRoundTrips exercises the flag end to end rather than
 // just the resolver.
 func TestDecryptWithSecretFileRoundTrips(t *testing.T) {
-	secret := []byte("7QK2-9XZ4-RT6H-N3VW-8BDF-5GJ2-MNPQ-RSTU-VWXY-Z345-678M-NPQR-STUV")
+	secret := []byte("7QK29XZ4RT6HN3VW8BDF5GJ2MNPQRSTUVWXYZ345678MNPQRSTUV")
 	plaintext := []byte("secret-file round trip")
 	cipherPath := encryptForTest(t, plaintext, secret)
 
@@ -881,29 +879,9 @@ func TestCreateStdoutStagingUsesTempWhenAvailable(t *testing.T) {
 	}
 }
 
-// TestResolvePasswordRegroupsSecretFileWithoutDashes covers secrets stored
-// without the display separators: -s must canonicalise them just like typed
-// input.
-func TestResolvePasswordRegroupsSecretFileWithoutDashes(t *testing.T) {
-	const want = "7QK2-9XZ4-RT6H-N3VW-8BDF-5GJ2-MNPQ-RSTU-VWXY-Z345-678M-NPQR-STUV"
-	const undashed = "7QK29XZ4RT6HN3VW8BDF5GJ2MNPQRSTUVWXYZ345678MNPQRSTUV"
-
-	path := filepath.Join(t.TempDir(), "secret.txt")
-	if err := os.WriteFile(path, []byte(undashed+"\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	got, err := resolvePassword("decrypt", false, path, false)
-	if err != nil {
-		t.Fatalf("resolvePassword: %v", err)
-	}
-	if string(got) != want {
-		t.Errorf("secret = %q, want the regrouped %q", got, want)
-	}
-}
-
-// TestResolvePasswordKeepsPassphraseSecretFileVerbatim makes sure the
-// regrouping only applies to generated-secret shapes: a passphrase, including
-// its case, must reach the decrypter untouched.
+// TestResolvePasswordKeepsPassphraseSecretFileVerbatim makes sure a secret file
+// is not case-folded: a passphrase, including its case, reaches the decrypter
+// untouched.
 func TestResolvePasswordKeepsPassphraseSecretFileVerbatim(t *testing.T) {
 	const want = "Mixed-Case passphrase with spaces and symbols !#?"
 

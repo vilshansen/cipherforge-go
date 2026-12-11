@@ -44,31 +44,9 @@ func TestConfirmPasswordKeepsUppercase(t *testing.T) {
 	}
 }
 
-// TestConfirmPasswordAcceptsSecretWithoutDashes covers the dash-optional entry
-// rule: the separators are cosmetic, so a secret typed without them works.
-func TestConfirmPasswordAcceptsSecretWithoutDashes(t *testing.T) {
-	const want = "7QK2-9XZ4-RT6H-N3VW-8BDF-5GJ2-MNPQ-RSTU-VWXY-Z345-678M-NPQR-STUV"
-	const undashed = "7QK29XZ4RT6HN3VW8BDF5GJ2MNPQRSTUVWXYZ345678MNPQRSTUV"
-
-	m := Model{
-		operation:     "decrypt",
-		textMode:      true,
-		passwordEntry: NewPasswordModel("decrypt", "text input"),
-	}
-	m.passwordEntry.passwordInput.SetValue(undashed)
-
-	got, _ := m.confirmPassword()
-	nm := got.(Model)
-
-	if string(nm.password) != want {
-		t.Errorf("password = %q, want the regrouped %q", nm.password, want)
-	}
-}
-
-// TestConfirmPasswordEncryptSeparatesDisplayAndKey covers the two forms on the
-// encryption path: the user is shown the separator-free secret, while the key
-// used for derivation carries the separators for compatibility.
-func TestConfirmPasswordEncryptSeparatesDisplayAndKey(t *testing.T) {
+// TestConfirmPasswordEncryptUsesTheSecretAsDisplayed checks that the key is the
+// secret exactly as generated: there is no alternate key form.
+func TestConfirmPasswordEncryptUsesTheSecretAsDisplayed(t *testing.T) {
 	m := Model{
 		operation:     "encrypt",
 		textMode:      true,
@@ -78,13 +56,13 @@ func TestConfirmPasswordEncryptSeparatesDisplayAndKey(t *testing.T) {
 	got, _ := m.confirmPassword()
 	nm := got.(Model)
 
-	if len(nm.genPassword) != crypto.SecretDisplayLength {
-		t.Errorf("displayed secret length = %d, want %d", len(nm.genPassword), crypto.SecretDisplayLength)
+	if len(nm.genPassword) != crypto.SecretLength {
+		t.Errorf("displayed secret length = %d, want %d", len(nm.genPassword), crypto.SecretLength)
 	}
-	if strings.ContainsRune(nm.genPassword, crypto.SecretSeparator) {
+	if strings.ContainsRune(nm.genPassword, '-') {
 		t.Errorf("displayed secret contains a separator: %q", nm.genPassword)
 	}
-	if string(crypto.DisplaySecret(nm.password)) != nm.genPassword {
-		t.Errorf("key form %q does not correspond to display form %q", nm.password, nm.genPassword)
+	if string(nm.password) != nm.genPassword {
+		t.Errorf("key %q differs from the displayed secret %q", nm.password, nm.genPassword)
 	}
 }

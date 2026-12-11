@@ -232,20 +232,19 @@ func (m *PasswordModel) toggleFocused() {
 func (m Model) confirmPassword() (tea.Model, tea.Cmd) {
 	if m.operation == "encrypt" {
 		m.passwordEntry.regenerate()
-		// genPassword is the display form the user copies (no separators); the
-		// key form carries them, so files from older versions stay compatible.
+		// genPassword is the secret exactly as generated and displayed; there is
+		// no alternate key form.
 		m.genPassword = m.passwordEntry.genPassword
-		m.password = crypto.SecretForKey([]byte(m.passwordEntry.genPassword))
+		m.password = []byte(m.passwordEntry.genPassword)
 	} else {
 		inputVal := m.passwordEntry.passwordInput.Value()
 		if inputVal == "" {
 			m.showError(fmt.Errorf("secret cannot be empty"))
 			return m, nil
 		}
-		// Generated secrets are uppercase, digits and separators only, so
-		// accepting lowercase and re-inserting missing separators means the user
-		// never has to think about case or dashes when typing one.
-		m.password = crypto.NormalizeTypedSecret([]byte(inputVal))
+		// Generated secrets are uppercase letters and digits, so accepting
+		// lowercase means the user never has to think about case when typing one.
+		m.password = crypto.UppercaseTypedSecret([]byte(inputVal))
 	}
 
 	m.base64 = m.passwordEntry.base64Enabled

@@ -16,10 +16,9 @@ By default, a secret is generated automatically from a cryptographically
 secure random source. Cipherforge prints the secret once — store it somewhere
 safe; it cannot be recovered.
 
-> **Format v8 — clean break.** This release writes and reads v8 files only. v7
-> files are rejected with exit code 3, and v8 files are not readable by v7
-> binaries. Keep a v7.2.3 binary (or migrate your archives) if you still need to
-> open data written by an earlier release.
+> **Format v8 — clean break, no backwards compatibility.** This release writes
+> and reads v8 files only. v7 files are rejected with exit code 3, and there is
+> no compatibility mode, no legacy secret form and no migration tool.
 
 ---
 
@@ -365,11 +364,9 @@ every confusable pair (`0`/`O`, `1`/`I`/`L`), so a secret can be read aloud or
 transcribed from paper without ambiguity.
 
 It is printed as a single string with no separators, so it can be copied and
-pasted without editing. Case and dashes are still optional when entering a
-secret: a value shaped like a generated one is uppercased and canonicalised, so
-`7QK29XZ4…`, `7QK2-9XZ4…` and their lowercase forms all decrypt. Secret files
-are treated the same way; anything that is not shaped like a generated secret
-(a passphrase) is used exactly as stored.
+pasted without editing. The secret is used byte-for-byte for key derivation;
+there is no alternate form. Lowercase is accepted when typing a secret, since a
+generated secret is uppercase; secret files are read exactly as stored.
 
 **Why 52 characters?** Each character carries about 4.95 bits of entropy
 (log₂ 31 ≈ 4.95), so 52 characters give ~257.6 bits — above the 256-bit strength

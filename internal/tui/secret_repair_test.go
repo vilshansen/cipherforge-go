@@ -13,7 +13,7 @@ import (
 
 // repairableSecret mirrors the shape of a generated secret: 52 pool characters
 // in thirteen groups of four.
-const repairableSecret = "7QK2-9XZ4-RT6H-N3VW-8BDF-5GJ2-MNPQ-RSTU-VWXY-Z345-678M-NPQR-STUV"
+const repairableSecret = "7QK29XZ4RT6HN3VW8BDF5GJ2MNPQRSTUVWXYZ345678MNPQRSTUV"
 
 // oneEditAway returns a secret differing from repairableSecret in the last
 // character.

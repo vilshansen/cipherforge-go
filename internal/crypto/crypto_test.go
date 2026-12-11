@@ -130,26 +130,6 @@ func TestRandReader(t *testing.T) {
 	}
 }
 
-func TestGroupSecret(t *testing.T) {
-	// 63 characters ▒ 15 separators.
-	raw := []byte("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!")
-	want := "abcd-efgh-ijkl-mnop-qrst-uvwx-yzAB-CDEF-GHIJ-KLMN-OPQR-STUV-WXYZ-0123-4567-89!"
-
-	if got := string(GroupSecret(raw)); got != want {
-		t.Errorf("GroupSecret() = %q, want %q", got, want)
-	}
-}
-
-func TestGroupSecretLeavesShortInputAlone(t *testing.T) {
-	// Anything at or below one group is returned unchanged: no leading,
-	// trailing, or duplicate separators.
-	for _, in := range []string{"", "a", "abc", "abcd"} {
-		if got := string(GroupSecret([]byte(in))); got != in {
-			t.Errorf("GroupSecret(%q) = %q, want unchanged", in, got)
-		}
-	}
-}
-
 func TestSecretLengthPreservesEntropy(t *testing.T) {
 	bitsPerChar := math.Log2(float64(len(CharacterPool)))
 
@@ -161,80 +141,6 @@ func TestSecretLengthPreservesEntropy(t *testing.T) {
 	}
 	if smaller := float64(SecretLength-1) * bitsPerChar; smaller >= 256 {
 		t.Errorf("%d characters give %.1f bits; SecretLength is not minimal", SecretLength-1, smaller)
-	}
-}
-
-// canonicalSecret is the current 52-character format, displayed.
-const canonicalSecret = "7QK2-9XZ4-RT6H-N3VW-8BDF-5GJ2-MNPQ-RSTU-VWXY-Z345-678M-NPQR-STUV"
-
-// legacySecret is the 53-character format released in v8.0.0.
-const legacySecret = "K7M2P-9QX4R-TZ6HN-3VW8B-DF5GJ-2MNPQ-RSTUV-WXYZ3-45678-9ABCD-EFG"
-
-// withoutSeparators removes the display separators from a secret.
-func withoutSeparators(s string) string {
-	return strings.ReplaceAll(s, string(SecretSeparator), "")
-}
-
-func TestCanonicalSecret(t *testing.T) {
-	cases := []struct {
-		name string
-		in   string
-		want string
-		ok   bool
-	}{
-		{"current format with separators", canonicalSecret, canonicalSecret, true},
-		{"current format without separators", withoutSeparators(canonicalSecret), canonicalSecret, true},
-		{"current format lowercase", strings.ToLower(withoutSeparators(canonicalSecret)), canonicalSecret, true},
-		{"current format lowercase with separators", strings.ToLower(canonicalSecret), canonicalSecret, true},
-		{"v8.0.0 format with separators", legacySecret, legacySecret, true},
-		{"v8.0.0 format without separators", withoutSeparators(legacySecret), legacySecret, true},
-		// Not generated-secret shaped: these must be left alone.
-		{"passphrase with spaces", "correct horse battery staple correct horse", "", false},
-		{"too short", "7QK2-9XZ4", "", false},
-		{"outside the pool", strings.Repeat("A", 51) + "I", "", false},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			got, ok := CanonicalSecret([]byte(tc.in))
-			if ok != tc.ok {
-				t.Fatalf("CanonicalSecret(%q) ok = %v, want %v", tc.in, ok, tc.ok)
-			}
-			if !tc.ok {
-				if got != nil {
-					t.Errorf("CanonicalSecret(%q) = %q, want nil when not a generated secret", tc.in, got)
-				}
-				return
-			}
-			if string(got) != tc.want {
-				t.Errorf("CanonicalSecret(%q) = %q, want %q", tc.in, got, tc.want)
-			}
-		})
-	}
-
-	// The caller's buffer must not be mutated.
-	in := []byte(withoutSeparators(canonicalSecret))
-	orig := string(in)
-	_, _ = CanonicalSecret(in)
-	if string(in) != orig {
-		t.Errorf("CanonicalSecret mutated its input: %q -> %q", orig, in)
-	}
-}
-
-func TestNormalizeTypedSecret(t *testing.T) {
-	cases := []struct{ name, in, want string }{
-		// A generated secret: separators are optional and case is folded.
-		{"without dashes", withoutSeparators(canonicalSecret), canonicalSecret},
-		{"mixed case", strings.ToLower(canonicalSecret), canonicalSecret},
-		// Anything else is uppercased but otherwise untouched, as before.
-		{"short secret", "k7m2-9qx4", "K7M2-9QX4"},
-		{"passphrase", "pass phrase with spaces", "PASS PHRASE WITH SPACES"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := string(NormalizeTypedSecret([]byte(tc.in))); got != tc.want {
-				t.Errorf("NormalizeTypedSecret(%q) = %q, want %q", tc.in, got, tc.want)
-			}
-		})
 	}
 }
 
@@ -254,16 +160,16 @@ func TestCharacterPoolIsUppercaseAndDigitsOnly(t *testing.T) {
 	}
 }
 
-func TestGenerateSecretIsSeparatorFree(t *testing.T) {
+func TestGenerateSecretShape(t *testing.T) {
 	secret, err := GenerateSecret()
 	if err != nil {
 		t.Fatalf("GenerateSecret() error = %v", err)
 	}
 
-	if len(secret) != SecretDisplayLength {
-		t.Fatalf("len(secret) = %d, want %d", len(secret), SecretDisplayLength)
+	if len(secret) != SecretLength {
+		t.Fatalf("len(secret) = %d, want %d", len(secret), SecretLength)
 	}
-	if strings.ContainsRune(string(secret), SecretSeparator) {
+	if strings.ContainsRune(string(secret), '-') {
 		t.Errorf("generated secret contains a separator: %q", secret)
 	}
 	for _, c := range secret {
@@ -304,27 +210,18 @@ func TestWipeKeyZeroesBytes(t *testing.T) {
 	WipeKey([]byte{})
 }
 
-// TestSecretForKeyAndDisplay covers the two forms: the display form handed to
-// the user has no separators, and the key form restores them.
-func TestSecretForKeyAndDisplay(t *testing.T) {
-	base := []byte(withoutSeparators(canonicalSecret))
-	if got := string(SecretForKey(base)); got != canonicalSecret {
-		t.Errorf("SecretForKey(display form) = %q, want %q", got, canonicalSecret)
+// TestUppercaseTypedSecret covers the only input normalisation that remains:
+// typed secrets are uppercased so case never gets in the way.
+func TestUppercaseTypedSecret(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"k7m2p9qx4", "K7M2P9QX4"},
+		{"K7M2P9QX4", "K7M2P9QX4"},
+		{"pass phrase with spaces", "PASS PHRASE WITH SPACES"},
+		{"", ""},
 	}
-	if got := string(SecretForKey([]byte(canonicalSecret))); got != canonicalSecret {
-		t.Errorf("SecretForKey(key form) = %q, want unchanged %q", got, canonicalSecret)
-	}
-	if got := string(DisplaySecret([]byte(canonicalSecret))); got != string(base) {
-		t.Errorf("DisplaySecret(key form) = %q, want %q", got, base)
-	}
-
-	// A passphrase is not generated-secret shaped and must pass through both
-	// helpers untouched.
-	const passphrase = "Mixed-Case passphrase with spaces !#?"
-	if got := string(SecretForKey([]byte(passphrase))); got != passphrase {
-		t.Errorf("SecretForKey(passphrase) = %q, want unchanged", got)
-	}
-	if got := string(DisplaySecret([]byte(passphrase))); got != passphrase {
-		t.Errorf("DisplaySecret(passphrase) = %q, want unchanged", got)
+	for _, tc := range cases {
+		if got := string(UppercaseTypedSecret([]byte(tc.in))); got != tc.want {
+			t.Errorf("UppercaseTypedSecret(%q) = %q, want %q", tc.in, got, tc.want)
+		}
 	}
 }

@@ -20,7 +20,6 @@ import (
 	"io"
 	"math/big"
 	"runtime"
-	"strings"
 
 	"github.com/vilshansen/cipherforge-go/internal/format"
 	"golang.org/x/crypto/hkdf"
@@ -39,9 +38,9 @@ const (
 	// It is a guard rail against the misuse of treating a short passphrase as
 	// key material, not an entropy measurement: a long password is still a
 	// password. The real requirement is that the secret is generated random
-	// material (SecretDisplayLength bytes, ~258 bits). Because DeriveKeys uses
-	// HKDF rather than a password KDF, anything below this floor would produce
-	// a file that falls to offline guessing in seconds.
+	// material (SecretLength bytes, ~258 bits). Because DeriveKeys uses HKDF
+	// rather than a password KDF, anything below this floor would produce a
+	// file that falls to offline guessing in seconds.
 	MinSecretLength = 32
 
 	// CharacterPool is the set of unambiguous characters for secret generation:
@@ -54,27 +53,13 @@ const (
 
 	// SecretLength is the number of random characters in a generated secret.
 	//
+	// It is also exactly the secret used for key derivation: there is no
+	// separator or other formatting to strip.
+	//
 	// 52 characters over the 31-symbol pool carry 52 × log2(31) ≈ 257.6 bits,
 	// which clears the 256-bit strength of the encryption key. It is the
-	// smallest such count: 51 characters would be ≈252.7 bits. 52 divides
-	// evenly by SecretGroupSize, so the displayed secret has no ragged tail.
+	// smallest such count: 51 characters would be ≈252.7 bits.
 	SecretLength = 52
-
-	// SecretGroupSize is the number of characters between separators in the
-	// canonical key form of a generated secret. The secret handed to the user
-	// has no separators at all (so it is a single, easy-to-copy string); the
-	// separators exist only in the key form that recognising separator-less
-	// input rebuilds.
-	SecretGroupSize = 4
-
-	// SecretSeparator separates the character groups of the canonical key form.
-	// It is part of that form: callers that use it must use it exactly. The
-	// displayed secret never contains it.
-	SecretSeparator = '-'
-
-	// SecretDisplayLength is the length of a generated secret as displayed:
-	// SecretLength characters and no separators.
-	SecretDisplayLength = SecretLength
 )
 
 // DeriveKeys derives three independent 32-byte keys directly from the generated
@@ -139,13 +124,10 @@ func splitKeyTriple(raw []byte, lock bool) (encKey, macKey, commitKey []byte) {
 func GenerateSalt() ([]byte, error) { return randRead(SaltSize) }
 
 // GenerateSecret generates a new encryption secret: SecretLength random
-// characters from CharacterPool, with no separators, so it can be copied and
-// pasted as one string.
+// characters from CharacterPool, with no formatting of any kind.
 //
-// The returned slice is the secret exactly as the user receives it. Callers
-// pass it through SecretForKey before deriving keys: the key form carries the
-// display separators, so secrets issued by older versions and files they
-// encrypted keep working. The caller owns the slice and must zero it with
+// The returned slice is the secret exactly as the user receives it and exactly
+// as it is used for key derivation. The caller owns it and must zero it with
 // ZeroBytes when done.
 func GenerateSecret() ([]byte, error) {
 	raw, err := GenerateSecurePassword(SecretLength, CharacterPool)
@@ -156,116 +138,13 @@ func GenerateSecret() ([]byte, error) {
 	return raw, nil
 }
 
-// GroupSecret inserts SecretSeparator between every SecretGroupSize characters
-// of secret, so a long secret can be read aloud or transcribed without losing
-// one's place. The separators become part of the returned secret: callers use
-// exactly what they display, so the grouping and the key material never diverge.
-func GroupSecret(secret []byte) []byte {
-	return groupBytes(secret, SecretGroupSize)
-}
-
-// groupBytes is GroupSecret with an explicit group size. It also reproduces the
-// 53-character/groups-of-five form used by v8.0.0, so older secrets can be
-// recognised when they are entered without their separators.
-func groupBytes(secret []byte, size int) []byte {
-	if size <= 0 || len(secret) <= size {
-		return secret
-	}
-
-	grouped := make([]byte, 0, len(secret)+len(secret)/size)
+// UppercaseTypedSecret ASCII-uppercases an interactively typed secret. Generated
+// secrets are uppercase letters and digits, so case carries no information and
+// typing one in lowercase should not fail. Secrets read from a file are used
+// byte-for-byte and are not passed through this.
+func UppercaseTypedSecret(secret []byte) []byte {
+	out := make([]byte, len(secret))
 	for i, c := range secret {
-		if i > 0 && i%size == 0 {
-			grouped = append(grouped, SecretSeparator)
-		}
-		grouped = append(grouped, c)
-	}
-	return grouped
-}
-
-// CanonicalSecret returns the canonical stored form of a secret that has the
-// shape of a generated one: uppercased, with separators removed and re-inserted
-// in the standard groups. The input may include the separators or omit them, so
-// nobody has to type the dashes.
-//
-// Both the current 52-character format and the 53-character format used by
-// v8.0.0 are recognised, so the secret from either version decrypts.
-//
-// ok is false when s does not look like a generated secret (a passphrase, a
-// secret from another tool, a value with spaces or punctuation). Callers must
-// then use s unchanged, which keeps case-sensitive passphrases working.
-func CanonicalSecret(s []byte) (canonical []byte, ok bool) {
-	base := make([]byte, 0, len(s))
-	for _, c := range s {
-		if c == SecretSeparator {
-			continue
-		}
-		if c >= 'a' && c <= 'z' {
-			c -= 'a' - 'A'
-		}
-		base = append(base, c)
-	}
-
-	var group int
-	switch len(base) {
-	case SecretLength:
-		group = SecretGroupSize
-	case 53:
-		// v8.0.0 generated 53 characters shown in groups of five.
-		group = 5
-	default:
-		return nil, false
-	}
-	for _, c := range base {
-		if !strings.ContainsRune(CharacterPool, rune(c)) {
-			return nil, false
-		}
-	}
-	return groupBytes(base, group), true
-}
-
-// NormalizeTypedSecret prepares an interactively typed secret for use. A
-// secret shaped like a generated one is canonicalised: uppercased and grouped,
-// with the separators optional. Anything else is only uppercased, which is what
-// typed input has always done, so case never gets in the way.
-func NormalizeTypedSecret(secret []byte) []byte {
-	if canonical, ok := CanonicalSecret(secret); ok {
-		return canonical
-	}
-	return uppercaseASCII(secret)
-}
-
-// DisplaySecret returns the user-facing form of a secret: the characters with
-// the display separators removed. It only rewrites generated-secret shapes, so
-// a passphrase containing a hyphen is returned untouched. Generated secrets are
-// already handed out in this form; it is used for a repaired secret, which the
-// library returns in canonical key form.
-func DisplaySecret(secret []byte) []byte {
-	if _, ok := CanonicalSecret(secret); !ok {
-		return secret
-	}
-	out := make([]byte, 0, len(secret))
-	for _, c := range secret {
-		if c != SecretSeparator {
-			out = append(out, c)
-		}
-	}
-	return out
-}
-
-// SecretForKey returns the canonical key form of a generated secret: the same
-// characters with the standard separators. A value that is not shaped like a
-// generated secret is returned unchanged, so a passphrase keeps its exact bytes.
-func SecretForKey(secret []byte) []byte {
-	if canonical, ok := CanonicalSecret(secret); ok {
-		return canonical
-	}
-	return secret
-}
-
-// uppercaseASCII returns an ASCII-uppercased copy of s.
-func uppercaseASCII(s []byte) []byte {
-	out := make([]byte, len(s))
-	for i, c := range s {
 		if c >= 'a' && c <= 'z' {
 			c -= 'a' - 'A'
 		}

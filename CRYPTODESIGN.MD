@@ -206,8 +206,8 @@ insertion. A completely lost secret cannot be recovered.
 
 v8 is a clean break. A v8 release reads only v8 files: the version byte is
 validated before any key derivation, and a v7 file is rejected as an invalid
-format. There is no dual-format decode path and no migration tool; archives that
-must stay readable require the v7.2.3 binary.
+format. There is no dual-format decode path, no migration tool and no
+compatibility mode; archives in earlier formats are unsupported.
 
 ## Standards
 

@@ -2,24 +2,24 @@
 
 ## Unreleased
 
+### Breaking
+
+- **All backwards compatibility is removed.** The secret is exactly the 52
+  characters that are printed: no separators, no regrouping, no alternate or
+  legacy key form, and no compatibility mode. Anything encrypted with v8.0.0 or
+  with the interim dashed-key builds no longer decrypts; re-encrypt it with a
+  fresh secret. v7 and earlier were already rejected by the format version.
+
 ### Changed
 
-- **Generated secrets are 52 characters in groups of four.** The alphabet is
-  unchanged (`2-9`, `A-Z` minus `I/L/O`), so a secret still carries
-  ≈257.6 bits (52 × log₂31), above the 256-bit encryption key; 51 characters
-  would be ≈252.7. The shorter, evenly divisible length removes the ragged
-  three-character tail that groups of five left behind. Displayed secrets are
-  now 64 characters, e.g.
-  `7QK2-9XZ4-RT6H-N3VW-8BDF-5GJ2-MNPQ-RSTU-VWXY-Z345-678M-NPQR-STUV`.
 - **Generated secrets are a single 52-character string with no separators.**
-  Copying and pasting no longer needs editing: `7QK29XZ4…` is the whole secret.
-  The key form used for derivation still carries the display separators
-  internally, so files made with earlier secrets keep decrypting.
-- **Secrets are case-insensitive and dashes are optional when entering them.**
-  A value shaped like a generated secret is uppercased and canonicalised, so
-  `7QK29XZ4…`, `7QK2-9XZ4…` and their lowercase forms all decrypt — from the
-  prompt or from a secret file (`-s`). Values that are not shaped like a
-  generated secret (passphrases) are used exactly as stored.
+  The alphabet is unchanged (`2-9`, `A-Z` minus `I/L/O`), so a secret carries
+  ≈257.6 bits (52 × log₂31), above the 256-bit encryption key; 51 characters
+  would be ≈252.7. Copy the secret as-is — it is used byte-for-byte for key
+  derivation.
+- **Typed secrets are uppercased.** Generated secrets are uppercase letters and
+  digits, so case never carries information; typing one in lowercase works.
+  Secret files are read exactly as stored.
 
 ### Fixed
 

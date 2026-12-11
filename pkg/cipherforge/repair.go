@@ -237,10 +237,9 @@ func (t repairTarget) search(secret []byte) ([]byte, bool) {
 }
 
 // repairAlphabet is the set of symbols a secret can contain: the generation
-// pool plus the group separator, which is part of the secret string.
+// pool. A generated secret has no other characters.
 func repairAlphabet() []byte {
-	alphabet := make([]byte, 0, len(crypto.CharacterPool)+1)
+	alphabet := make([]byte, 0, len(crypto.CharacterPool))
 	alphabet = append(alphabet, crypto.CharacterPool...)
-	alphabet = append(alphabet, byte(crypto.SecretSeparator))
 	return alphabet
 }

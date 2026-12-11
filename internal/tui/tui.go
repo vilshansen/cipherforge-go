@@ -326,9 +326,7 @@ func (m Model) handleProgressTick(msg progressTickMsg) (tea.Model, tea.Cmd) {
 		}
 		m.results = buildResults(m.operation, m.inputFile, m.outputFile, nil, m.genPassword, m.outputText, m.textMode)
 		m.results.SetSize(m.width, m.height)
-		// The repair search returns the canonical key form; show and copy the
-		// separator-free display form the user is used to.
-		m.results.correctedSecret = string(crypto.DisplaySecret([]byte(msg.correctedSecret)))
+		m.results.correctedSecret = msg.correctedSecret
 		m.screen = ScreenResults
 		return m, nil
 	}

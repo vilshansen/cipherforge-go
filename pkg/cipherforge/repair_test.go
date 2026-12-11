@@ -8,7 +8,7 @@ import (
 
 // repairTestSecret mirrors the shape of a generated secret: 52 pool characters
 // in thirteen groups of four.
-const repairTestSecret = "7QK2-9XZ4-RT6H-N3VW-8BDF-5GJ2-MNPQ-RSTU-VWXY-Z345-678M-NPQR-STUV"
+const repairTestSecret = "7QK29XZ4RT6HN3VW8BDF5GJ2MNPQRSTUVWXYZ345678MNPQRSTUV"
 
 // oneEditAway returns secret with its last character replaced by a different
 // pool character: exactly one substitution, whatever the secret is.
@@ -42,12 +42,9 @@ func TestRepairSecretFindsSingleCharacterEdits(t *testing.T) {
 		value string
 	}{
 		{"substituted character", oneEditAway(original)},
-		{"substituted separator", original[:5] + "X" + original[6:]},
 		{"transposed characters", original[:n-2] + original[n-1:] + original[n-2:n-1]},
 		{"deleted character", original[:n-1]},
-		{"deleted separator", original[:47] + original[48:]},
 		{"inserted character", original + "X"},
-		{"inserted separator", original[:20] + "-" + original[20:]},
 	}
 
 	for _, tc := range broken {

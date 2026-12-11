@@ -140,4 +140,4 @@ protection).
 
 v8 files are not readable by v7 releases, and v8 releases do not read v7 files.
 There is no dual-format path: the version byte is checked before any key
-derivation. Archives that must remain readable need the v7.2.3 binary.
+derivation. No compatibility mode exists for earlier formats.
