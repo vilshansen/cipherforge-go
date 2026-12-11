@@ -20,6 +20,7 @@ import (
 	"io"
 	"math/big"
 	"runtime"
+	"strings"
 
 	"github.com/vilshansen/cipherforge-go/internal/format"
 	"golang.org/x/crypto/hkdf"
@@ -158,13 +159,20 @@ func GenerateSecret() ([]byte, error) {
 // one's place. The separators become part of the returned secret: callers use
 // exactly what they display, so the grouping and the key material never diverge.
 func GroupSecret(secret []byte) []byte {
-	if len(secret) <= SecretGroupSize {
+	return groupBytes(secret, SecretGroupSize)
+}
+
+// groupBytes is GroupSecret with an explicit group size. It also reproduces the
+// 53-character/groups-of-five form used by v8.0.0, so older secrets can be
+// recognised when they are entered without their separators.
+func groupBytes(secret []byte, size int) []byte {
+	if size <= 0 || len(secret) <= size {
 		return secret
 	}
 
-	grouped := make([]byte, 0, len(secret)+len(secret)/SecretGroupSize)
+	grouped := make([]byte, 0, len(secret)+len(secret)/size)
 	for i, c := range secret {
-		if i > 0 && i%SecretGroupSize == 0 {
+		if i > 0 && i%size == 0 {
 			grouped = append(grouped, SecretSeparator)
 		}
 		grouped = append(grouped, c)
@@ -172,16 +180,62 @@ func GroupSecret(secret []byte) []byte {
 	return grouped
 }
 
-// UppercaseTypedSecret ASCII-uppercases an interactively typed secret, so that
-// entering a generated secret by hand does not require getting the case right.
+// CanonicalSecret returns the canonical stored form of a secret that has the
+// shape of a generated one: uppercased, with separators removed and re-inserted
+// in the standard groups. The input may include the separators or omit them, so
+// nobody has to type the dashes.
 //
-// Generated secrets contain only uppercase letters, digits and separators, so
-// case carries no information and uppercasing can never damage one. Secrets
-// read from a file are deliberately not passed through this: a case-sensitive
-// passphrase stored byte-for-byte must still decrypt as-is.
-func UppercaseTypedSecret(secret []byte) []byte {
-	out := make([]byte, len(secret))
-	for i, c := range secret {
+// Both the current 52-character format and the 53-character format used by
+// v8.0.0 are recognised, so the secret from either version decrypts.
+//
+// ok is false when s does not look like a generated secret (a passphrase, a
+// secret from another tool, a value with spaces or punctuation). Callers must
+// then use s unchanged, which keeps case-sensitive passphrases working.
+func CanonicalSecret(s []byte) (canonical []byte, ok bool) {
+	base := make([]byte, 0, len(s))
+	for _, c := range s {
+		if c == SecretSeparator {
+			continue
+		}
+		if c >= 'a' && c <= 'z' {
+			c -= 'a' - 'A'
+		}
+		base = append(base, c)
+	}
+
+	var group int
+	switch len(base) {
+	case SecretLength:
+		group = SecretGroupSize
+	case 53:
+		// v8.0.0 generated 53 characters shown in groups of five.
+		group = 5
+	default:
+		return nil, false
+	}
+	for _, c := range base {
+		if !strings.ContainsRune(CharacterPool, rune(c)) {
+			return nil, false
+		}
+	}
+	return groupBytes(base, group), true
+}
+
+// NormalizeTypedSecret prepares an interactively typed secret for use. A
+// secret shaped like a generated one is canonicalised: uppercased and grouped,
+// with the separators optional. Anything else is only uppercased, which is what
+// typed input has always done, so case never gets in the way.
+func NormalizeTypedSecret(secret []byte) []byte {
+	if canonical, ok := CanonicalSecret(secret); ok {
+		return canonical
+	}
+	return uppercaseASCII(secret)
+}
+
+// uppercaseASCII returns an ASCII-uppercased copy of s.
+func uppercaseASCII(s []byte) []byte {
+	out := make([]byte, len(s))
+	for i, c := range s {
 		if c >= 'a' && c <= 'z' {
 			c -= 'a' - 'A'
 		}

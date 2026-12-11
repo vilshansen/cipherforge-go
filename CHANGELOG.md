@@ -11,11 +11,12 @@
   three-character tail that groups of five left behind. Displayed secrets are
   now 64 characters, e.g.
   `7QK2-9XZ4-RT6H-N3VW-8BDF-5GJ2-MNPQ-RSTU-VWXY-Z345-678M-NPQR-STUV`.
-- **Typed secrets are uppercased when decrypting.** Generated secrets contain
-  only uppercase letters, digits and separators, so case carries no information
-  and someone typing one no longer has to get the case right. Secret files
-  (`-s`) are still read byte-for-byte, so a case-sensitive passphrase remains
-  possible.
+- **Secrets are case-insensitive and dashes are optional when entering them.**
+  A value shaped like a generated secret is uppercased and regrouped, so
+  `7QK2-9XZ4-…`, `7QK29XZ4…` and their lowercase forms all decrypt — from the
+  prompt or from a secret file (`-s`). Values that are not shaped like a
+  generated secret (passphrases) are used exactly as stored, and the derived key
+  is unchanged, so every existing file keeps decrypting.
 
 ### Fixed
 

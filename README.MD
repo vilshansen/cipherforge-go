@@ -365,9 +365,10 @@ every confusable pair (`0`/`O`, `1`/`I`/`L`), so a secret can be read aloud or
 transcribed from paper without ambiguity.
 
 For readability the characters are printed in dash-separated groups of four. The
-dashes are part of the secret — enter it exactly as displayed, though case does
-not matter: typed secrets are uppercased (secret files are read as-is, so a
-case-sensitive passphrase can still be supplied that way).
+dashes are cosmetic on input: a secret shaped like a generated one is uppercased
+and regrouped, so `7QK2-9XZ4-…`, `7QK29XZ4…` and their lowercase forms all work.
+Secret files are treated the same way; anything that is not shaped like a
+generated secret (a passphrase) is used exactly as stored.
 
 **Why 52 characters?** Each character carries about 4.95 bits of entropy
 (log₂ 31 ≈ 4.95), so 52 characters give ~257.6 bits — above the 256-bit strength

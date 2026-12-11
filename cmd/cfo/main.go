@@ -547,11 +547,11 @@ func resolvePassword(operation string, ciphertextToStdout bool, secretFile strin
 		if len(p) > 0 {
 			// Generated secrets are uppercase, digits and separators only, so
 			// accepting lowercase removes a needless source of "wrong secret"
-			// failures. Secret files are read byte-for-byte and never uppercased,
-			// so a case-sensitive passphrase can still be supplied verbatim.
-			upper := crypto.UppercaseTypedSecret(p)
+			// failures. The separators are optional too: NormalizeTypedSecret
+			// re-inserts them when they are missing.
+			normalized := crypto.NormalizeTypedSecret(p)
 			crypto.ZeroBytes(p)
-			return upper, nil
+			return normalized, nil
 		}
 		ui.PrintError("Generated secret cannot be empty")
 	}
@@ -560,8 +560,10 @@ func resolvePassword(operation string, ciphertextToStdout bool, secretFile strin
 // readSecretFile reads a secret from a file rather than the terminal, keeping it
 // out of shell history and out of the terminal's scrollback.
 //
-// Trailing CR/LF is stripped (text editors add it); nothing else is trimmed, so
-// a secret is used byte-for-byte as stored. The raw read buffer is wiped before
+// Trailing CR/LF is stripped (text editors add it). A value shaped like a
+// generated secret is canonicalised, so it can be stored with or without the
+// display separators and in any case; anything else is used byte-for-byte, so a
+// case-sensitive passphrase survives. The raw read buffer is wiped before
 // returning, and the returned slice is locked.
 func readSecretFile(path string) ([]byte, error) {
 	info, err := os.Stat(path)
@@ -584,6 +586,13 @@ func readSecretFile(path string) ([]byte, error) {
 
 	secret := append([]byte(nil), trimmed...)
 	crypto.ZeroBytes(raw)
+	// A secret saved from the displayed form is already canonical; one stored
+	// without the separators is regrouped, so both work. Anything that does not
+	// look like a generated secret (a passphrase) is kept byte-for-byte.
+	if canonical, ok := crypto.CanonicalSecret(secret); ok {
+		crypto.ZeroBytes(secret)
+		secret = canonical
+	}
 	crypto.MlockBytes(secret)
 	return secret, nil
 }
@@ -670,8 +679,8 @@ func showHelp() {
 
 	fmt.Println("\nNotes:")
 	fmt.Println("  The generated secret is 52 characters shown in dash-separated groups of")
-	fmt.Println("  four — copy it exactly as displayed; it cannot be recovered. Secrets are")
-	fmt.Println("  case-insensitive when typed at the prompt; secret files are read as-is.")
+	fmt.Println("  four — copy it as displayed; it cannot be recovered. Case and the dashes")
+	fmt.Println("  are optional when entering a secret, at the prompt or from a file.")
 	fmt.Println("  With -o -, the generated secret is written to stderr so that it never")
 	fmt.Println("  shares the stdout stream that carries the ciphertext.")
 	fmt.Println("  Keys are derived per file with HKDF-SHA256; there is no password KDF to tune.")

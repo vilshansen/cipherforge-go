@@ -752,8 +752,8 @@ func TestExitCodeFor(t *testing.T) {
 	}
 }
 
-// TestResolvePasswordFromSecretFile covers -s/--secret-file: the secret is read
-// byte-for-byte from the file with only the trailing newline stripped.
+// TestResolvePasswordFromSecretFile covers -s/--secret-file: the trailing newline
+// is stripped and a generated-secret shape is canonicalised.
 func TestResolvePasswordFromSecretFile(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "secret.txt")
@@ -876,5 +876,44 @@ func TestCreateStdoutStagingUsesTempWhenAvailable(t *testing.T) {
 
 	if got := filepath.Dir(f.Name()); got != temp {
 		t.Errorf("staging file in %q, want the temp directory %q", got, temp)
+	}
+}
+
+// TestResolvePasswordRegroupsSecretFileWithoutDashes covers secrets stored
+// without the display separators: -s must canonicalise them just like typed
+// input.
+func TestResolvePasswordRegroupsSecretFileWithoutDashes(t *testing.T) {
+	const want = "7QK2-9XZ4-RT6H-N3VW-8BDF-5GJ2-MNPQ-RSTU-VWXY-Z345-678M-NPQR-STUV"
+	const undashed = "7QK29XZ4RT6HN3VW8BDF5GJ2MNPQRSTUVWXYZ345678MNPQRSTUV"
+
+	path := filepath.Join(t.TempDir(), "secret.txt")
+	if err := os.WriteFile(path, []byte(undashed+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := resolvePassword("decrypt", false, path, false)
+	if err != nil {
+		t.Fatalf("resolvePassword: %v", err)
+	}
+	if string(got) != want {
+		t.Errorf("secret = %q, want the regrouped %q", got, want)
+	}
+}
+
+// TestResolvePasswordKeepsPassphraseSecretFileVerbatim makes sure the
+// regrouping only applies to generated-secret shapes: a passphrase, including
+// its case, must reach the decrypter untouched.
+func TestResolvePasswordKeepsPassphraseSecretFileVerbatim(t *testing.T) {
+	const want = "Mixed-Case passphrase with spaces and symbols !#?"
+
+	path := filepath.Join(t.TempDir(), "secret.txt")
+	if err := os.WriteFile(path, []byte(want+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := resolvePassword("decrypt", false, path, false)
+	if err != nil {
+		t.Fatalf("resolvePassword: %v", err)
+	}
+	if string(got) != want {
+		t.Errorf("secret = %q, want the verbatim %q", got, want)
 	}
 }

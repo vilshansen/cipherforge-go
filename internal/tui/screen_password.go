@@ -241,9 +241,9 @@ func (m Model) confirmPassword() (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		// Generated secrets are uppercase, digits and separators only, so
-		// accepting lowercase here means the user never has to think about
-		// case when typing one.
-		m.password = crypto.UppercaseTypedSecret([]byte(inputVal))
+		// accepting lowercase and re-inserting missing separators means the user
+		// never has to think about case or dashes when typing one.
+		m.password = crypto.NormalizeTypedSecret([]byte(inputVal))
 	}
 
 	m.base64 = m.passwordEntry.base64Enabled
