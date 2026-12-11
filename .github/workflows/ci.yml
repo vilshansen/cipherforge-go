@@ -27,7 +27,21 @@ jobs:
       - name: Vet
         run: go vet ./...
       - name: Test
-        run: go test ./... -count=1
+        run: |
+          # Job logs are only readable with admin rights, but check annotations
+          # are public. Emit every failure as an annotation so a red run can be
+          # diagnosed from the API.
+          set +e
+          go test ./... -count=1 -v 2>&1 | tee /tmp/go-test.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            grep -E '^(--- FAIL:|--- SKIP:|FAIL[[:space:]]|panic:)' /tmp/go-test.log \
+              | head -50 \
+              | while IFS= read -r line; do
+                  echo "::error title=go test failure::$line"
+                done
+          fi
+          exit "$status"
 
   gofmt:
     name: gofmt
