@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### Changed
+
+- **Generated secrets are 52 characters in groups of four.** The alphabet is
+  unchanged (`2-9`, `A-Z` minus `I/L/O`), so a secret still carries
+  ≈257.6 bits (52 × log₂31), above the 256-bit encryption key; 51 characters
+  would be ≈252.7. The shorter, evenly divisible length removes the ragged
+  three-character tail that groups of five left behind. Displayed secrets are
+  now 64 characters, e.g.
+  `7QK2-9XZ4-RT6H-N3VW-8BDF-5GJ2-MNPQ-RSTU-VWXY-Z345-678M-NPQR-STUV`.
+- **Typed secrets are uppercased when decrypting.** Generated secrets contain
+  only uppercase letters, digits and separators, so case carries no information
+  and someone typing one no longer has to get the case right. Secret files
+  (`-s`) are still read byte-for-byte, so a case-sensitive passphrase remains
+  possible.
+
 ### Fixed
 
 - **The text screen follows the terminal width, and oversized pastes are no

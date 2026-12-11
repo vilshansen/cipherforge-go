@@ -54,7 +54,7 @@ failed to separate keys.
 HKDF-SHA256 is a key-expansion function, not a password-stretching function: it
 does not slow down guessing, so it offers no brute-force resistance against a
 low-entropy input. The construction above is sound only because the secret is
-about 262 bits of CSPRNG output. If a user-chosen passphrase mode is ever added,
+about 258 bits of CSPRNG output. If a user-chosen passphrase mode is ever added,
 the passphrase must be routed through a memory-hard KDF (Argon2id) and must never
 be passed to `DeriveKeys` directly. The library enforces a 32-byte floor
 (`crypto.MinSecretLength`) as a guard rail, but that is not an entropy

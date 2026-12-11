@@ -240,7 +240,10 @@ func (m Model) confirmPassword() (tea.Model, tea.Cmd) {
 			m.showError(fmt.Errorf("secret cannot be empty"))
 			return m, nil
 		}
-		m.password = []byte(inputVal)
+		// Generated secrets are uppercase, digits and separators only, so
+		// accepting lowercase here means the user never has to think about
+		// case when typing one.
+		m.password = crypto.UppercaseTypedSecret([]byte(inputVal))
 	}
 
 	m.base64 = m.passwordEntry.base64Enabled

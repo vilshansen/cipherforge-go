@@ -11,9 +11,9 @@ import (
 	"github.com/vilshansen/cipherforge-go/pkg/cipherforge"
 )
 
-// repairableSecret mirrors the shape of a generated secret: 53 pool characters
-// in nine groups of five.
-const repairableSecret = "K7M2P-9QX4R-TZ6HN-3VW8B-DF5GJ-2MNPQ-RSTUV-WXYZ3-45678-9ABCD-EFG"
+// repairableSecret mirrors the shape of a generated secret: 52 pool characters
+// in thirteen groups of four.
+const repairableSecret = "7QK2-9XZ4-RT6H-N3VW-8BDF-5GJ2-MNPQ-RSTU-VWXY-Z345-678M-NPQR-STUV"
 
 // oneEditAway returns a secret differing from repairableSecret in the last
 // character.

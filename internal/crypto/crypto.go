@@ -38,7 +38,7 @@ const (
 	// It is a guard rail against the misuse of treating a short passphrase as
 	// key material, not an entropy measurement: a long password is still a
 	// password. The real requirement is that the secret is generated random
-	// material (SecretDisplayLength bytes, ~262 bits). Because DeriveKeys uses
+	// material (SecretDisplayLength bytes, ~258 bits). Because DeriveKeys uses
 	// HKDF rather than a password KDF, anything below this floor would produce
 	// a file that falls to offline guessing in seconds.
 	MinSecretLength = 32
@@ -53,15 +53,15 @@ const (
 
 	// SecretLength is the number of random characters in a generated secret.
 	//
-	// 53 characters over the 31-symbol pool carry 53 × log2(31) ≈ 262.6 bits,
-	// matching the strength of the previous 45-character, 57-symbol secret
-	// (≈262.5 bits). It is the smallest count that stays at or above that
-	// strength: 52 characters would be ≈257.6 bits.
-	SecretLength = 53
+	// 52 characters over the 31-symbol pool carry 52 × log2(31) ≈ 257.6 bits,
+	// which clears the 256-bit strength of the encryption key. It is the
+	// smallest such count: 51 characters would be ≈252.7 bits. 52 divides
+	// evenly by SecretGroupSize, so the displayed secret has no ragged tail.
+	SecretLength = 52
 
 	// SecretGroupSize is the number of characters between separators in a
 	// generated secret. Grouping is for readability only.
-	SecretGroupSize = 5
+	SecretGroupSize = 4
 
 	// SecretSeparator separates the character groups of a generated secret. It is
 	// part of the secret string: a secret is used exactly as displayed, so the
@@ -170,6 +170,24 @@ func GroupSecret(secret []byte) []byte {
 		grouped = append(grouped, c)
 	}
 	return grouped
+}
+
+// UppercaseTypedSecret ASCII-uppercases an interactively typed secret, so that
+// entering a generated secret by hand does not require getting the case right.
+//
+// Generated secrets contain only uppercase letters, digits and separators, so
+// case carries no information and uppercasing can never damage one. Secrets
+// read from a file are deliberately not passed through this: a case-sensitive
+// passphrase stored byte-for-byte must still decrypt as-is.
+func UppercaseTypedSecret(secret []byte) []byte {
+	out := make([]byte, len(secret))
+	for i, c := range secret {
+		if c >= 'a' && c <= 'z' {
+			c -= 'a' - 'A'
+		}
+		out[i] = c
+	}
+	return out
 }
 
 // randRead reads n cryptographically secure random bytes.

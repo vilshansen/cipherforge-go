@@ -130,7 +130,7 @@ the original. The original file is not modified or removed.
 
 ```
 cfo: Save this generated secret — it cannot be recovered.
-K7M2P-9QX4R-TZ6HN-3VW8B-DF5GJ-2MNPQ-RSTUV-WXYZ3-45678-9ABCD-EFG
+7QK2-9XZ4-RT6H-N3VW-8BDF-5GJ2-MNPQ-RSTU-VWXY-Z345-678M-NPQR-STUV
 ```
 
 **Decrypt a file:**
@@ -278,7 +278,7 @@ When a candidate matches, decryption continues with it:
 
 ```
 cfo: warning: The supplied secret did not authenticate archive.cfo, but a single-edit correction does. Update your stored copy.
-cfo: corrected secret: K7M2P-9QX4R-TZ6HN-3VW8B-DF5GJ-2MNPQ-RSTUV-WXYZ3-45678-9ABCD-EFG
+cfo: corrected secret: 7QK2-9XZ4-RT6H-N3VW-8BDF-5GJ2-MNPQ-RSTU-VWXY-Z345-678M-NPQR-STUV
 ```
 
 A candidate is accepted only when it reproduces the file's 256-bit key-commitment
@@ -357,23 +357,23 @@ Cipherforge generates the encryption secret automatically — human-chosen
 passwords are the leading cause of cryptographic failure in practice, so there
 is no option to supply one.
 
-The generated secret is 53 characters drawn from a 31-character clean pool
+The generated secret is 52 characters drawn from a 31-character clean pool
 (`2–9` and `A–Z` excluding `I`, `L`, and `O`) using `crypto/rand`, Go's interface
 to the operating system's cryptographically secure random number generator. Only
 uppercase letters and digits are used, and the pool excludes both members of
 every confusable pair (`0`/`O`, `1`/`I`/`L`), so a secret can be read aloud or
 transcribed from paper without ambiguity.
 
-For readability the characters are printed in dash-separated groups of five; the
-final group is shorter. The dashes are part of the secret — enter it exactly as
-displayed.
+For readability the characters are printed in dash-separated groups of four. The
+dashes are part of the secret — enter it exactly as displayed, though case does
+not matter: typed secrets are uppercased (secret files are read as-is, so a
+case-sensitive passphrase can still be supplied that way).
 
-**Why 53 characters?** Each character carries about 4.95 bits of entropy
-(log₂ 31 ≈ 4.95), so 53 characters give ~262.6 bits — the same strength as the
-earlier 45-character, 57-symbol secret, and comfortably beyond the 256-bit
-encryption key. 52 characters would drop to ~257.6 bits, so 53 is the smallest
-count that preserves the level. Only the characters contribute entropy; the
-separators do not.
+**Why 52 characters?** Each character carries about 4.95 bits of entropy
+(log₂ 31 ≈ 4.95), so 52 characters give ~257.6 bits — above the 256-bit strength
+of the encryption key, while 51 characters would be only ~252.7 bits. 52 also
+divides evenly by the group size, so the displayed secret has no ragged tail.
+Only the characters contribute entropy; the separators do not.
 
 **Rejection sampling** is used during generation to eliminate modulo bias.
 `crypto/rand.Int` draws an unbiased random integer in [0, poolSize), avoiding
@@ -382,7 +382,7 @@ introduce. The result is a perfectly uniform distribution across all 31
 characters.
 
 ```
-K7M2P-9QX4R-TZ6HN-3VW8B-DF5GJ-2MNPQ-RSTUV-WXYZ3-45678-9ABCD-EFG
+7QK2-9XZ4-RT6H-N3VW-8BDF-5GJ2-MNPQ-RSTU-VWXY-Z345-678M-NPQR-STUV
 ```
 
 The generated secret is emitted once, at the time of encryption, and is the

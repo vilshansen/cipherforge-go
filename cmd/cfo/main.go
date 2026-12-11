@@ -545,7 +545,13 @@ func resolvePassword(operation string, ciphertextToStdout bool, secretFile strin
 			return nil, err
 		}
 		if len(p) > 0 {
-			return p, nil
+			// Generated secrets are uppercase, digits and separators only, so
+			// accepting lowercase removes a needless source of "wrong secret"
+			// failures. Secret files are read byte-for-byte and never uppercased,
+			// so a case-sensitive passphrase can still be supplied verbatim.
+			upper := crypto.UppercaseTypedSecret(p)
+			crypto.ZeroBytes(p)
+			return upper, nil
 		}
 		ui.PrintError("Generated secret cannot be empty")
 	}
@@ -663,8 +669,9 @@ func showHelp() {
 	fmt.Println("  3  not a valid .cfo file, unsupported version, or corrupt/tampered data")
 
 	fmt.Println("\nNotes:")
-	fmt.Println("  The generated secret is 53 characters shown in dash-separated groups of")
-	fmt.Println("  five — copy it exactly as displayed; it cannot be recovered.")
+	fmt.Println("  The generated secret is 52 characters shown in dash-separated groups of")
+	fmt.Println("  four — copy it exactly as displayed; it cannot be recovered. Secrets are")
+	fmt.Println("  case-insensitive when typed at the prompt; secret files are read as-is.")
 	fmt.Println("  With -o -, the generated secret is written to stderr so that it never")
 	fmt.Println("  shares the stdout stream that carries the ciphertext.")
 	fmt.Println("  Keys are derived per file with HKDF-SHA256; there is no password KDF to tune.")

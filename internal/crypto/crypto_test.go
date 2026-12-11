@@ -131,9 +131,9 @@ func TestRandReader(t *testing.T) {
 }
 
 func TestGroupSecret(t *testing.T) {
-	// 63 characters ▒ 12 separators.
+	// 63 characters ▒ 15 separators.
 	raw := []byte("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!")
-	want := "abcde-fghij-klmno-pqrst-uvwxy-zABCD-EFGHI-JKLMN-OPQRS-TUVWX-YZ012-34567-89!"
+	want := "abcd-efgh-ijkl-mnop-qrst-uvwx-yzAB-CDEF-GHIJ-KLMN-OPQR-STUV-WXYZ-0123-4567-89!"
 
 	if got := string(GroupSecret(raw)); got != want {
 		t.Errorf("GroupSecret() = %q, want %q", got, want)
@@ -143,7 +143,7 @@ func TestGroupSecret(t *testing.T) {
 func TestGroupSecretLeavesShortInputAlone(t *testing.T) {
 	// Anything at or below one group is returned unchanged: no leading,
 	// trailing, or duplicate separators.
-	for _, in := range []string{"", "a", "abc", "abcde"} {
+	for _, in := range []string{"", "a", "abc", "abcd"} {
 		if got := string(GroupSecret([]byte(in))); got != in {
 			t.Errorf("GroupSecret(%q) = %q, want unchanged", in, got)
 		}
@@ -153,16 +153,41 @@ func TestGroupSecretLeavesShortInputAlone(t *testing.T) {
 func TestSecretLengthPreservesEntropy(t *testing.T) {
 	bitsPerChar := math.Log2(float64(len(CharacterPool)))
 
-	// The pool shrank when the secret became uppercase+digits only, so the
-	// length carries the strength: it must stay at the previous ~262 bits.
+	// The secret must clear the 256-bit strength of the encryption key, and it
+	// should not be longer than necessary.
 	got := float64(SecretLength) * bitsPerChar
-	if got < 262 {
-		t.Errorf("SecretLength = %d gives %.1f bits, want at least the previous ~262", SecretLength, got)
+	if got < 256 {
+		t.Errorf("SecretLength = %d gives %.1f bits, want at least 256", SecretLength, got)
 	}
-	// One character fewer must fall below that level, otherwise the secret is
-	// longer than it needs to be.
-	if smaller := float64(SecretLength-1) * bitsPerChar; smaller >= 262 {
+	if smaller := float64(SecretLength-1) * bitsPerChar; smaller >= 256 {
 		t.Errorf("%d characters give %.1f bits; SecretLength is not minimal", SecretLength-1, smaller)
+	}
+}
+
+func TestUppercaseTypedSecret(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"k7m2-9qx4", "K7M2-9QX4"},
+		{"K7M2-9QX4", "K7M2-9QX4"},
+		{"7qk2-9xz4-rt6h-n3vw-8bdf-5gj2-mnpq-rstu-vwxy-z345-678m-npqr-stuv",
+			"7QK2-9XZ4-RT6H-N3VW-8BDF-5GJ2-MNPQ-RSTU-VWXY-Z345-678M-NPQR-STUV"},
+		// Non-letters are untouched, and a case-sensitive passphrase keeps its
+		// case only when read from a file; typed input is uppercased on purpose.
+		{"pass phrase with spaces", "PASS PHRASE WITH SPACES"},
+		{"", ""},
+	}
+	for _, tc := range cases {
+		if got := string(UppercaseTypedSecret([]byte(tc.in))); got != tc.want {
+			t.Errorf("UppercaseTypedSecret(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+
+	// The caller's buffer must not be mutated: the typed secret is zeroed
+	// separately once the uppercased copy has been taken.
+	in := []byte("abc-DEF-123")
+	orig := string(in)
+	_ = UppercaseTypedSecret(in)
+	if string(in) != orig {
+		t.Errorf("UppercaseTypedSecret mutated its input: %q -> %q", orig, in)
 	}
 }
 

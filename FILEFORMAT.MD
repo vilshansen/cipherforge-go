@@ -53,7 +53,7 @@ commitKey = raw[64:96]
 outputs of the same HKDF expansion.
 
 HKDF does not stretch low-entropy input: `secret` must be generated random
-material (the CLI generates 53 characters, about 262 bits), never a passphrase.
+material (the CLI generates 52 characters, about 258 bits), never a passphrase.
 
 ## Payload
 

@@ -331,7 +331,7 @@ func TestShowHelp(t *testing.T) {
 		"-f, --force",
 		"-h, --help",
 		"-v, --version",
-		"53 characters",
+		"52 characters",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("help output missing %q", want)
@@ -598,13 +598,13 @@ func decryptToStdout(t *testing.T, cipherPath string, secret []byte) ([]byte, er
 // secret is corrected automatically: the file's key-commitment tag lets the CLI
 // find the intended secret rather than failing the decryption.
 func TestDecryptFileRepairsSingleCharacterSecretTypo(t *testing.T) {
-	secret := []byte("K7M2P-9QX4R-TZ6HN-3VW8B-DF5GJ-2MNPQ-RSTUV-WXYZ3-45678-9ABCD-EFG")
+	secret := []byte("7QK2-9XZ4-RT6H-N3VW-8BDF-5GJ2-MNPQ-RSTU-VWXY-Z345-678M-NPQR-STUV")
 	plaintext := []byte("recover this")
 
 	cipherPath := encryptForTest(t, plaintext, secret)
 
 	// One character wrong: the final "k" typed as "q".
-	typo := []byte("K7M2P-9QX4R-TZ6HN-3VW8B-DF5GJ-2MNPQ-RSTUV-WXYZ3-45678-9ABCD-EFH")
+	typo := []byte("7QK2-9XZ4-RT6H-N3VW-8BDF-5GJ2-MNPQ-RSTU-VWXY-Z345-678M-NPQR-STUH")
 	outPath := filepath.Join(t.TempDir(), "recovered.bin")
 
 	var decryptErr error
@@ -643,12 +643,12 @@ func TestDecryptFileRepairsSingleCharacterSecretTypo(t *testing.T) {
 // happens and the plaintext is still produced, but nothing secret reaches
 // stderr — which is routinely captured into logs and CI transcripts.
 func TestDecryptFileQuietSuppressesCorrectedSecret(t *testing.T) {
-	secret := []byte("K7M2P-9QX4R-TZ6HN-3VW8B-DF5GJ-2MNPQ-RSTUV-WXYZ3-45678-9ABCD-EFG")
+	secret := []byte("7QK2-9XZ4-RT6H-N3VW-8BDF-5GJ2-MNPQ-RSTU-VWXY-Z345-678M-NPQR-STUV")
 	plaintext := []byte("quiet correction")
 	cipherPath := encryptForTest(t, plaintext, secret)
 
 	// One character wrong: the final "k" typed as "q".
-	typo := []byte("K7M2P-9QX4R-TZ6HN-3VW8B-DF5GJ-2MNPQ-RSTUV-WXYZ3-45678-9ABCD-EFH")
+	typo := []byte("7QK2-9XZ4-RT6H-N3VW-8BDF-5GJ2-MNPQ-RSTU-VWXY-Z345-678M-NPQR-STUH")
 	outPath := filepath.Join(t.TempDir(), "quiet.bin")
 
 	var decryptErr error
@@ -679,7 +679,7 @@ func TestDecryptFileQuietSuppressesCorrectedSecret(t *testing.T) {
 // nearby variant authenticates, the original failure is reported and no output
 // file is produced.
 func TestDecryptFileLeavesAnUnrecoverableSecretAlone(t *testing.T) {
-	secret := []byte("K7M2P-9QX4R-TZ6HN-3VW8B-DF5GJ-2MNPQ-RSTUV-WXYZ3-45678-9ABCD-EFG")
+	secret := []byte("7QK2-9XZ4-RT6H-N3VW-8BDF-5GJ2-MNPQ-RSTU-VWXY-Z345-678M-NPQR-STUV")
 	cipherPath := encryptForTest(t, []byte("payload"), secret)
 
 	wrong := []byte("Zq7vT-bN2wX-9kPmR-4sJhL-cF6yD-gK8uE-aW3nZ-xV5tB-mQ2rS")
@@ -757,7 +757,7 @@ func TestExitCodeFor(t *testing.T) {
 func TestResolvePasswordFromSecretFile(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "secret.txt")
-	want := "K7M2P-9QX4R-TZ6HN-3VW8B-DF5GJ-2MNPQ-RSTUV-WXYZ3-45678-9ABCD-EFG"
+	want := "7QK2-9XZ4-RT6H-N3VW-8BDF-5GJ2-MNPQ-RSTU-VWXY-Z345-678M-NPQR-STUV"
 	if err := os.WriteFile(path, []byte(want+"\r\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -792,7 +792,7 @@ func TestResolvePasswordReportsMissingSecretFile(t *testing.T) {
 // TestDecryptWithSecretFileRoundTrips exercises the flag end to end rather than
 // just the resolver.
 func TestDecryptWithSecretFileRoundTrips(t *testing.T) {
-	secret := []byte("K7M2P-9QX4R-TZ6HN-3VW8B-DF5GJ-2MNPQ-RSTUV-WXYZ3-45678-9ABCD-EFG")
+	secret := []byte("7QK2-9XZ4-RT6H-N3VW-8BDF-5GJ2-MNPQ-RSTU-VWXY-Z345-678M-NPQR-STUV")
 	plaintext := []byte("secret-file round trip")
 	cipherPath := encryptForTest(t, plaintext, secret)
 
