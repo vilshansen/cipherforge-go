@@ -68,11 +68,11 @@ Cipherforge follows **semantic versioning** (`major.minor.patch`):
 Find the current version before bumping:
 
 ```bash
-git tag --sort=-v:refname | head -1     # latest tag, e.g. v8.0.0
+git tag --sort=-v:refname | head -1     # latest tag, e.g. v9.0.0
 cfo -v                                   # version baked into the built binary
 ```
 
-The version string in the repo currently defaults to `8.0.0` — the latest
+The version string in the repo currently defaults to `9.0.0` — the latest
 tagged release. A bump picks the next number per the rules above.
 
 ---
@@ -88,12 +88,12 @@ changelog and (optionally) example strings in the docs.
 
 ```go
 // cmd/cfo/main.go
-var Version = "8.0.0"     // ← change this
+var Version = "9.0.0"     // ← change this
 var GitCommit = "none"    // (do not edit — stamped at build time)
 ```
 
 When the binary runs, `init()` writes this into the armor header as
-`Version: Cipherforge 8.0.0`, so this value also controls the `Version:`
+`Version: Cipherforge 9.0.0`, so this value also controls the `Version:`
 line emitted by `-b`/`--base64` armored output.
 
 The build tool reads this value, so there is exactly one place to bump.
@@ -101,7 +101,7 @@ The build tool reads this value, so there is exactly one place to bump.
 ### 1b. Docs and examples (optional, but keep consistent)
 
 - `README.MD` — the "Building from Source" examples hard-code a version in the
-  `-ldflags` snippet (`-X main.Version=8.0.0`). Update if the example version
+  `-ldflags` snippet (`-X main.Version=9.0.0`). Update if the example version
   is meant to track the current release.
 - `ARCHITECTURE.MD` — the "Build System" section shows `-X main.Version=...`
   in a linker-flag example. Same deal.
@@ -180,11 +180,11 @@ The version default comes from `cmd/cfo/main.go` (Step 1). To override without
 touching files:
 
 ```bash
-go run ./tools/build -version 8.0.0
+go run ./tools/build -version 9.0.0
 ```
 
 ```bash
-VERSION=8.0.0 go run ./tools/build
+VERSION=9.0.0 go run ./tools/build
 ```
 
 ### What the build does
@@ -257,11 +257,11 @@ GitHub release assets use the naming convention
 Set the version once:
 
 ```powershell
-$v = "8.0.0"
+$v = "9.0.0"
 ```
 
 ```bash
-v="8.0.0"
+v="9.0.0"
 ```
 
 ### Create the 8 platform zips
@@ -322,19 +322,19 @@ Final `release-assets/` contents to upload:
 
 ```
 release-assets/
-├── cfo_v8.0.0_linux_amd64.zip
-├── cfo_v8.0.0_linux_arm64.zip
-├── cfo_v8.0.0_linux_386.zip
-├── cfo_v8.0.0_windows_amd64.zip
-├── cfo_v8.0.0_windows_386.zip
-├── cfo_v8.0.0_darwin_amd64.zip
-├── cfo_v8.0.0_darwin_arm64.zip
-├── cfo_v8.0.0_freebsd_amd64.zip
+├── cfo_v9.0.0_linux_amd64.zip
+├── cfo_v9.0.0_linux_arm64.zip
+├── cfo_v9.0.0_linux_386.zip
+├── cfo_v9.0.0_windows_amd64.zip
+├── cfo_v9.0.0_windows_386.zip
+├── cfo_v9.0.0_darwin_amd64.zip
+├── cfo_v9.0.0_darwin_arm64.zip
+├── cfo_v9.0.0_freebsd_amd64.zip
 └── checksums.txt
 ```
 
 > Optionally also upload the source archive produced by the Unix build
-> (`dist/cipherforge_source.tar.gz`) as `source-v8.0.0.tar.gz`. Note that
+> (`dist/cipherforge_source.tar.gz`) as `source-v9.0.0.tar.gz`. Note that
 > GitHub **automatically** attaches its own `Source code (zip)` and
 > `Source code (tar.gz)` to every release, so this step is redundant — it is
 > included only if you want a locally-built archive.
@@ -350,20 +350,20 @@ document if it isn't committed yet. Never commit `dist/`, `vendor/`, or
 ```bash
 git status                     # confirm only intended files changed
 git add cmd/cfo/main.go CHANGELOG.md RELEASE.MD
-git commit -m "Bump version to 8.0.0"
+git commit -m "Bump version to 9.0.0"
 ```
 
 For a release that carries feature work, use a descriptive release commit:
 
 ```bash
-git commit -m "Release v8.0.0: <short summary of what's new>"
+git commit -m "Release v9.0.0: <short summary of what's new>"
 ```
 
 Tag the release at the release commit. The repo uses a **version-only**
 tag name (`v5.1.0`, not `v5.1.0-release`):
 
 ```bash
-git tag -a v8.0.0 -m "Cipherforge v8.0.0"
+git tag -a v9.0.0 -m "Cipherforge v9.0.0"
 ```
 
 Verify before pushing:
@@ -382,7 +382,7 @@ Push the branch and all tags:
 
 ```bash
 git push origin main
-git push origin v8.0.0          # or: git push origin --tags
+git push origin v9.0.0          # or: git push origin --tags
 ```
 
 If a push is rejected because the remote moved, pull with rebase first and
@@ -390,9 +390,9 @@ re-tag if the commit hash changed:
 
 ```bash
 git pull --rebase origin main
-git tag -f v8.0.0
+git tag -f v9.0.0
 git push origin main --force-with-lease
-git push origin v8.0.0 --force
+git push origin v9.0.0 --force
 ```
 
 > Prefer pushing the explicit tag over `--tags` when only one release tag is
@@ -409,25 +409,25 @@ From inside `release-assets/` so asset paths are short:
 
 ```bash
 cd release-assets
-gh release create v8.0.0 \
-  cfo_v8.0.0_linux_amd64.zip \
-  cfo_v8.0.0_linux_arm64.zip \
-  cfo_v8.0.0_linux_386.zip \
-  cfo_v8.0.0_windows_amd64.zip \
-  cfo_v8.0.0_windows_386.zip \
-  cfo_v8.0.0_darwin_amd64.zip \
-  cfo_v8.0.0_darwin_arm64.zip \
-  cfo_v8.0.0_freebsd_amd64.zip \
+gh release create v9.0.0 \
+  cfo_v9.0.0_linux_amd64.zip \
+  cfo_v9.0.0_linux_arm64.zip \
+  cfo_v9.0.0_linux_386.zip \
+  cfo_v9.0.0_windows_amd64.zip \
+  cfo_v9.0.0_windows_386.zip \
+  cfo_v9.0.0_darwin_amd64.zip \
+  cfo_v9.0.0_darwin_arm64.zip \
+  cfo_v9.0.0_freebsd_amd64.zip \
   checksums.txt \
-  --title "Cipherforge v8.0.0" \
+  --title "Cipherforge v9.0.0" \
   --notes-file ../release-notes.md
 ```
 
 Or attach assets after creating an empty release:
 
 ```bash
-gh release create v8.0.0 --title "Cipherforge v8.0.0" --notes-file ../release-notes.md
-gh release upload v8.0.0 cfo_v8.0.0_*.zip checksums.txt
+gh release create v9.0.0 --title "Cipherforge v9.0.0" --notes-file ../release-notes.md
+gh release upload v9.0.0 cfo_v9.0.0_*.zip checksums.txt
 ```
 
 ### Release notes
@@ -436,7 +436,7 @@ Write `release-notes.md` summarizing the changes (condense the changelog
 entry — no need to duplicate every bullet):
 
 ```markdown
-## What's new in v8.0.0
+## What's new in v9.0.0
 
 - **Feature one** — one-line description.
 - **Feature two** — one-line description.
@@ -459,8 +459,8 @@ Source archives are auto-generated by GitHub below.
 1. **Binary version stamp** — download and run on the platforms you can test:
 
    ```bash
-   curl -sSL -o cfo https://github.com/vilshansen/cipherforge-go/releases/download/v8.0.0/cfo_v8.0.0_linux_amd64.zip
-   unzip -p cfo_v8.0.0_linux_amd64.zip cfo > cfo
+   curl -sSL -o cfo https://github.com/vilshansen/cipherforge-go/releases/download/v9.0.0/cfo_v9.0.0_linux_amd64.zip
+   unzip -p cfo_v9.0.0_linux_amd64.zip cfo > cfo
    chmod +x cfo && ./cfo -v
    ```
 
@@ -468,7 +468,7 @@ Source archives are auto-generated by GitHub below.
    generated:
 
    ```bash
-   curl -sSL https://github.com/vilshansen/cipherforge-go/releases/download/v8.0.0/checksums.txt
+   curl -sSL https://github.com/vilshansen/cipherforge-go/releases/download/v9.0.0/checksums.txt
    ```
 
 3. **Download script** — re-run the archive fetcher (optional; it pulls all
@@ -492,7 +492,7 @@ Source archives are auto-generated by GitHub below.
    checksum file, and correct title/notes:
 
    ```bash
-   gh release view v8.0.0
+   gh release view v9.0.0
    ```
 
 ---
