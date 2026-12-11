@@ -27,6 +27,9 @@ jobs:
       - name: Vet
         run: go vet ./...
       - name: Test
+        # bash explicitly: Windows runners default `run:` to PowerShell, and the
+        # annotation logic below is POSIX shell.
+        shell: bash
         run: |
           # Job logs are only readable with admin rights, but check annotations
           # are public. Emit every failure as an annotation so a red run can be

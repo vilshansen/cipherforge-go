@@ -56,6 +56,11 @@ func TestResultsHidesCorrectedSecretOnFailure(t *testing.T) {
 }
 
 func TestResultsCopyKeyPrefersCorrectedSecret(t *testing.T) {
+	// Use the fake clipboard: the real one needs an X11/Wayland session (or
+	// xclip/xsel), which CI runners do not have, so a copy would fail there and
+	// this test would be asserting on the environment rather than on the UI.
+	board := withFakeClipboard(t, "")
+
 	m := Model{
 		screen:  ScreenResults,
 		width:   80,
@@ -72,6 +77,9 @@ func TestResultsCopyKeyPrefersCorrectedSecret(t *testing.T) {
 	}
 	if !got.results.copiedPwd {
 		t.Error("pressing c should copy the corrected secret and mark it copied")
+	}
+	if *board != repairableSecret {
+		t.Errorf("clipboard = %q, want the corrected secret", *board)
 	}
 	if view := got.View(); !strings.Contains(view, "Corrected secret copied") {
 		t.Errorf("results screen does not confirm the copy:\n%s", view)
