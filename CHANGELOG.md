@@ -5,14 +5,14 @@
 ### Breaking
 
 - **The secret is now a randomly generated 256-bit key, displayed as RFC 4648
-  base64.** The key is 32 bytes from the operating system CSPRNG and is used
+  Base32.** The key is 32 bytes from the operating system CSPRNG and is used
   directly as HKDF input keying material — no character pool, no rejection
-  sampling. The printable form is standard base64 with a dash between every four
-  characters: eleven groups, 54 characters. On decryption the dashes and any
-  whitespace are stripped and the text is base64-decoded back to the key;
-  anything that does not decode to exactly 32 bytes is rejected instead of being
-  used as key material. Keys from the previous 52-character scheme are not valid
-  under this one.
+  sampling. The printable form is standard Base32 (`A-Z`, `2-7`) with a dash
+  between every four characters: thirteen groups, 64 characters. On decryption
+  the dashes and any whitespace are stripped and the text is Base32-decoded back
+  to the key; anything that does not decode to exactly 32 bytes is rejected
+  instead of being used as key material. Keys from the previous 52-character
+  scheme are not valid under this one.
 
 ### Changed
 

@@ -9,8 +9,8 @@ import (
 // testKey is a fixed 32-byte key used to make encodings reproducible.
 var testKey = []byte("0123456789abcdef0123456789abcdef")
 
-// testEncoded is testKey in printable form: RFC 4648 base64 in groups of four.
-const testEncoded = "MDEy-MzQ1-Njc4-OWFi-Y2Rl-ZjAx-MjM0-NTY3-ODlh-YmNk-ZWY="
+// testEncoded is testKey in printable form: RFC 4648 Base32 in groups of four.
+const testEncoded = "GAYT-EMZU-GU3D-OOBZ-MFRG-GZDF-MYYD-CMRT-GQ2T-MNZY-HFQW-EY3E-MVTA"
 
 func TestGenerateSecretIsRandomKey(t *testing.T) {
 	key, err := GenerateSecret()
@@ -38,13 +38,13 @@ func TestEncodeSecret(t *testing.T) {
 	if got != testEncoded {
 		t.Errorf("EncodeSecret() = %q, want %q", got, testEncoded)
 	}
-	// 44 base64 characters in eleven groups of four: 44 + 10 separators.
-	if len(got) != 54 {
-		t.Errorf("encoded length = %d, want 54", len(got))
+	// 52 Base32 characters in thirteen groups of four: 52 + 12 separators.
+	if len(got) != 64 {
+		t.Errorf("encoded length = %d, want 64", len(got))
 	}
 	groups := strings.Split(got, string(SecretSeparator))
-	if len(groups) != 11 {
-		t.Fatalf("got %d groups, want 11", len(groups))
+	if len(groups) != 13 {
+		t.Fatalf("got %d groups, want 13", len(groups))
 	}
 	for i, group := range groups {
 		if len(group) != SecretGroupSize {
@@ -55,11 +55,11 @@ func TestEncodeSecret(t *testing.T) {
 
 func TestDecodeSecret(t *testing.T) {
 	accepted := []string{
-		testEncoded,                                                      // as displayed
-		strings.ReplaceAll(testEncoded, "-", ""),                         // separators omitted
-		strings.ReplaceAll(testEncoded, "-", " "),                        // spaces instead
-		"\n" + testEncoded + "\r\n",                                      // surrounding whitespace
-		strings.TrimRight(strings.ReplaceAll(testEncoded, "-", ""), "="), // unpadded
+		testEncoded,                                                // as displayed
+		strings.ReplaceAll(testEncoded, "-", ""),                   // separators omitted
+		strings.ReplaceAll(testEncoded, "-", " "),                  // spaces instead
+		"\n" + testEncoded + "\r\n",                                // surrounding whitespace
+		"GAYTEMZUGU3DOOBZMFRGGZDFMYYDCMRTGQ2TMNZYHFQWEY3EMVTA====", // padded, ungrouped
 	}
 	for _, in := range accepted {
 		key, err := DecodeSecret(in)

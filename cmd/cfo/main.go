@@ -86,7 +86,7 @@ func init() {
 
 // Generated secrets come from crypto.GenerateSecret: a 256-bit random key from
 // the operating system CSPRNG. It is never shown raw; EncodeSecret prints it as
-// RFC 4648 base64 with a dash every four characters, and DecodeSecret turns a
+// RFC 4648 Base32 with a dash every four characters, and DecodeSecret turns a
 // typed or stored copy back into the key.
 
 func main() {
@@ -563,7 +563,7 @@ func resolvePassword(operation string, ciphertextToStdout bool, secretFile strin
 // out of shell history and out of the terminal's scrollback.
 //
 // Trailing CR/LF is stripped (text editors add it), then the value is decoded
-// from RFC 4648 base64 exactly like a typed secret. The raw read buffer is wiped
+// from RFC 4648 Base32 exactly like a typed secret. The raw read buffer is wiped
 // before returning, and the returned key is locked.
 func readSecretFile(path string) ([]byte, error) {
 	info, err := os.Stat(path)
@@ -673,7 +673,7 @@ func showHelp() {
 	fmt.Println("  3  not a valid .cfo file, unsupported version, or corrupt/tampered data")
 
 	fmt.Println("\nNotes:")
-	fmt.Println("  The generated secret is a 256-bit key shown as RFC 4648 base64 with a")
+	fmt.Println("  The generated secret is a 256-bit key shown as RFC 4648 Base32 with a")
 	fmt.Println("  dash every four characters — copy it as shown; it cannot be recovered.")
 	fmt.Println("  Dashes are optional when entering it; secret files are decoded the same way.")
 	fmt.Println("  With -o -, the generated secret is written to stderr so that it never")

@@ -129,7 +129,7 @@ the original. The original file is not modified or removed.
 
 ```
 cfo: Save this generated secret — it cannot be recovered.
-mNBs-bzW2-qH+X-QFFe-xJVl-M3oD-jUIo-pz3G-BEO9-PboX-coo=
+GAYT-EMZU-GU3D-OOBZ-MFRG-GZDF-MYYD-CMRT-GQ2T-MNZY-HFQW-EY3E-MVTA
 ```
 
 **Decrypt a file:**
@@ -277,7 +277,7 @@ When a candidate matches, decryption continues with it:
 
 ```
 cfo: warning: The supplied secret did not authenticate archive.cfo, but a single-edit correction does. Update your stored copy.
-cfo: corrected secret: mNBs-bzW2-qH+X-QFFe-xJVl-M3oD-jUIo-pz3G-BEO9-PboX-coo=
+cfo: corrected secret: GAYT-EMZU-GU3D-OOBZ-MFRG-GZDF-MYYD-CMRT-GQ2T-MNZY-HFQW-EY3E-MVTA
 ```
 
 A candidate is accepted only when it reproduces the file's 256-bit key-commitment
@@ -358,21 +358,21 @@ is no option to supply one.
 
 The generated secret is a 256-bit key from `crypto/rand`, Go's interface to the
 operating system's cryptographically secure random number generator. It is shown
-as RFC 4648 base64 with a dash between every four characters — eleven groups, 54
+as RFC 4648 Base32 with a dash between every four characters — thirteen groups, 64
 characters in total — so it can be copied and pasted as one line.
 
 The dashes are formatting, not key material: when decrypting, they are stripped
-and the remaining text is base64-decoded back to the 32-byte key. Whitespace is
-ignored too, and both padded and unpadded base64 are accepted. Anything that does
+and the remaining text is Base32-decoded back to the 32-byte key. Whitespace is
+ignored too, and both padded and unpadded Base32 are accepted. Anything that does
 not decode to a 32-byte key is rejected rather than used as a key.
 
 **Why this shape?** The key itself is 32 random bytes — 256 bits, matching the
-encryption key. Base64 is the shortest widely-understood text encoding for those
-bytes, and the four-character grouping keeps a 54-character string readable
-without adding anything the user has to type.
+encryption key. RFC 4648 Base32 keeps the printable form to `A–Z` and `2–7`, so
+it is unambiguous and case-insensitive; the four-character grouping keeps the
+64-character string readable without adding anything the user has to type.
 
 ```
-mNBs-bzW2-qH+X-QFFe-xJVl-M3oD-jUIo-pz3G-BEO9-PboX-coo=
+GAYT-EMZU-GU3D-OOBZ-MFRG-GZDF-MYYD-CMRT-GQ2T-MNZY-HFQW-EY3E-MVTA
 ```
 
 The generated secret is emitted once, at the time of encryption, and is the

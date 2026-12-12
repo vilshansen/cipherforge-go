@@ -390,7 +390,7 @@ func (h *harness) wrongSecret() error {
 	}
 	// A well-formed secret for a different key: decoding succeeds, so the
 	// failure is an authentication failure (exit 2), not a malformed secret.
-	wrong := "MDEy-MzQ1-Njc4-OWFi-Y2Rl-ZjAx-MjM0-NTY3-ODlh-YmNk-ZWY="
+	wrong := "GAYT-EMZU-GU3D-OOBZ-MFRG-GZDF-MYYD-CMRT-GQ2T-MNZY-HFQW-EY3E-MVTA"
 
 	res, err := h.decrypt(cfoPath, wrong, filepath.Join(h.dir, "wrong.out"))
 	if err != nil {

@@ -16,7 +16,7 @@ package crypto
 import (
 	"crypto/rand"
 	"crypto/sha256"
-	"encoding/base64"
+	"encoding/base32"
 	"fmt"
 	"io"
 	"runtime"
@@ -132,11 +132,16 @@ func GenerateSecret() ([]byte, error) {
 	return key, nil
 }
 
-// EncodeSecret returns the printable form of a key: RFC 4648 base64 with a
-// separator every SecretGroupSize characters. A 32-byte key becomes 44 base64
-// characters in eleven groups of four — 54 characters with the separators.
+// secretEncoding is RFC 4648 Base32 with the trailing '=' padding omitted. The
+// decoder still accepts the padded form.
+var secretEncoding = base32.StdEncoding.WithPadding(base32.NoPadding)
+
+// EncodeSecret returns the printable form of a key: RFC 4648 Base32 with a
+// separator every SecretGroupSize characters. The trailing padding is omitted,
+// so a 32-byte key becomes 52 Base32 characters in thirteen groups of four — 64
+// characters with the separators.
 func EncodeSecret(key []byte) string {
-	encoded := base64.StdEncoding.EncodeToString(key)
+	encoded := secretEncoding.EncodeToString(key)
 	var b strings.Builder
 	b.Grow(len(encoded) + len(encoded)/SecretGroupSize)
 	for i := 0; i < len(encoded); i++ {
@@ -149,7 +154,7 @@ func EncodeSecret(key []byte) string {
 }
 
 // DecodeSecret parses the printable form back into the raw key bytes.
-// Separators and whitespace are ignored. Padded and unpadded RFC 4648 base64 are
+// Separators and whitespace are ignored. Padded and unpadded RFC 4648 Base32 are
 // both accepted, but the result must be exactly SecretLength bytes: anything
 // else is rejected rather than being used as key material.
 func DecodeSecret(display string) ([]byte, error) {
@@ -165,12 +170,12 @@ func DecodeSecret(display string) ([]byte, error) {
 		return nil, fmt.Errorf("secret is empty")
 	}
 
-	key, err := base64.StdEncoding.DecodeString(string(cleaned))
+	key, err := base32.StdEncoding.DecodeString(string(cleaned))
 	if err != nil {
-		// RFC 4648 permits omitting the padding; accept that form too.
-		raw, rawErr := base64.RawStdEncoding.DecodeString(string(cleaned))
+		// The printable form omits padding; accept that form too.
+		raw, rawErr := secretEncoding.DecodeString(string(cleaned))
 		if rawErr != nil {
-			return nil, fmt.Errorf("secret is not valid RFC 4648 base64: %w", err)
+			return nil, fmt.Errorf("secret is not valid RFC 4648 Base32: %w", err)
 		}
 		key = raw
 	}

@@ -91,8 +91,8 @@ func TestConfirmPasswordEncryptDisplaysEncodedKey(t *testing.T) {
 	if len(nm.password) != crypto.SecretLength {
 		t.Errorf("key length = %d, want %d bytes", len(nm.password), crypto.SecretLength)
 	}
-	if count := strings.Count(nm.genPassword, string(crypto.SecretSeparator)); count != 10 {
-		t.Errorf("displayed secret has %d separators, want 10: %q", count, nm.genPassword)
+	if count := strings.Count(nm.genPassword, string(crypto.SecretSeparator)); count != 12 {
+		t.Errorf("displayed secret has %d separators, want 12: %q", count, nm.genPassword)
 	}
 	decoded, err := crypto.DecodeSecret(nm.genPassword)
 	if err != nil {

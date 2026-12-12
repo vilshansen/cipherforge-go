@@ -880,9 +880,9 @@ func TestCreateStdoutStagingUsesTempWhenAvailable(t *testing.T) {
 	}
 }
 
-// TestResolvePasswordRejectsNonBase64SecretFile makes sure a file that is not a
+// TestResolvePasswordRejectsNonBase32SecretFile makes sure a file that is not a
 // printable secret is reported instead of being used as raw key bytes.
-func TestResolvePasswordRejectsNonBase64SecretFile(t *testing.T) {
+func TestResolvePasswordRejectsNonBase32SecretFile(t *testing.T) {
 	const notASecret = "Mixed-Case passphrase with spaces and symbols !#?"
 
 	path := filepath.Join(t.TempDir(), "secret.txt")
@@ -890,6 +890,6 @@ func TestResolvePasswordRejectsNonBase64SecretFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := resolvePassword("decrypt", false, path, false); err == nil {
-		t.Fatal("expected a non-base64 secret file to be rejected")
+		t.Fatal("expected a non-Base32 secret file to be rejected")
 	}
 }

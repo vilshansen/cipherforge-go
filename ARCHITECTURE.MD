@@ -174,7 +174,7 @@ the TUI shows it on the results screen.
 | Authentication | GCM per segment + HMAC-SHA256 trailer | Segments independently verified |
 | Key commitment | HMAC-SHA256(commitKey, context \|\| salt) | Ciphertext binds to a single secret |
 | Randomness | OS CSPRNG (crypto/rand) | /dev/urandom, CNG — not userspace PRNG |
-| Secret generation | 32 random bytes from crypto/rand | 256-bit key; displayed as RFC 4648 base64 in groups of four |
+| Secret generation | 32 random bytes from crypto/rand | 256-bit key; displayed as RFC 4648 Base32 in groups of four |
 | Memory | mlock + munlock (best-effort), key wiping | Key material locked while in use, zeroed and unlocked after |
 
 The trailer HMAC and key-commitment tag are verified **before** payload segments
