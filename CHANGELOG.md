@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+### Breaking
+
+- **The secret is now a randomly generated 256-bit key, displayed as RFC 4648
+  base64.** The key is 32 bytes from the operating system CSPRNG and is used
+  directly as HKDF input keying material — no character pool, no rejection
+  sampling. The printable form is standard base64 with a dash between every four
+  characters: eleven groups, 54 characters. On decryption the dashes and any
+  whitespace are stripped and the text is base64-decoded back to the key;
+  anything that does not decode to exactly 32 bytes is rejected instead of being
+  used as key material. Keys from the previous 52-character scheme are not valid
+  under this one.
+
+### Changed
+
+- Mistyped-key repair now searches all 256 byte values, matching the new key
+  space. A single wrong byte is still corrected; a mistyped base64 character can
+  affect one or two key bytes, so repair helps in the one-byte case.
+
 ## v9.0.0 (2026-12-11)
 
 ### Breaking

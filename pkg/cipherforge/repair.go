@@ -236,10 +236,12 @@ func (t repairTarget) search(secret []byte) ([]byte, bool) {
 	return nil, false
 }
 
-// repairAlphabet is the set of symbols a secret can contain: the generation
-// pool. A generated secret has no other characters.
+// repairAlphabet is every byte value: a generated secret is a random key, so a
+// mistyped byte can be any value.
 func repairAlphabet() []byte {
-	alphabet := make([]byte, 0, len(crypto.CharacterPool))
-	alphabet = append(alphabet, crypto.CharacterPool...)
+	alphabet := make([]byte, 256)
+	for i := range alphabet {
+		alphabet[i] = byte(i)
+	}
 	return alphabet
 }

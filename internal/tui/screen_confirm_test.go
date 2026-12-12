@@ -25,7 +25,7 @@ func newOverwriteTestModel(t *testing.T, operation, inputFile, outputFile string
 	m.passwordEntry = NewPasswordModel(operation, inputFile)
 	m.passwordEntry.focus = m.passwordEntry.maxFocus() - 1 // [Continue]
 	if operation == "decrypt" {
-		m.passwordEntry.passwordInput.SetValue("AAAAB-BBBBC-CCCCD-DDDDE-EEEEF-FFFFG-GGGGH-HHHHJ-JJJJK")
+		m.passwordEntry.passwordInput.SetValue(passwordTestDisplay)
 	}
 	return m
 }
@@ -117,7 +117,7 @@ func TestConfirmOverwriteCancelReturnsToPassword(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	secret := "AAAAB-BBBBC-CCCCD-DDDDE-EEEEF-FFFFG-GGGGH-HHHHJ-JJJJK"
+	secret := passwordTestDisplay
 	m := newOverwriteTestModel(t, "decrypt", input, "")
 	next, _ := m.confirmPassword()
 	confirming := next.(Model)

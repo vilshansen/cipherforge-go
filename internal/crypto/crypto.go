@@ -16,10 +16,11 @@ package crypto
 import (
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/base64"
 	"fmt"
 	"io"
-	"math/big"
 	"runtime"
+	"strings"
 
 	"github.com/vilshansen/cipherforge-go/internal/format"
 	"golang.org/x/crypto/hkdf"
@@ -38,28 +39,22 @@ const (
 	// It is a guard rail against the misuse of treating a short passphrase as
 	// key material, not an entropy measurement: a long password is still a
 	// password. The real requirement is that the secret is generated random
-	// material (SecretLength bytes, ~258 bits). Because DeriveKeys uses HKDF
+	// material (SecretLength bytes, 256 bits). Because DeriveKeys uses HKDF
 	// rather than a password KDF, anything below this floor would produce a
 	// file that falls to offline guessing in seconds.
 	MinSecretLength = 32
 
-	// CharacterPool is the set of unambiguous characters for secret generation:
-	// digits 2-9 and uppercase A-Z minus I, L and O. It excludes 0, 1, I, L and
-	// O, i.e. both members of each confusable pair (0/O, 1/I, 1/L), so a secret
-	// can be read aloud or transcribed without ambiguity.
-	//
-	// 31 symbols, log2(31) ≈ 4.954 bits each.
-	CharacterPool = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
+	// SecretLength is the size of a generated secret in bytes: 256 bits of
+	// CSPRNG output, used directly as the HKDF input keying material.
+	SecretLength = 32
 
-	// SecretLength is the number of random characters in a generated secret.
-	//
-	// It is also exactly the secret used for key derivation: there is no
-	// separator or other formatting to strip.
-	//
-	// 52 characters over the 31-symbol pool carry 52 × log2(31) ≈ 257.6 bits,
-	// which clears the 256-bit strength of the encryption key. It is the
-	// smallest such count: 51 characters would be ≈252.7 bits.
-	SecretLength = 52
+	// SecretGroupSize is the number of encoded characters between separators in
+	// the printable form of a secret.
+	SecretGroupSize = 4
+
+	// SecretSeparator separates the character groups of the printable form. It
+	// is not part of the key: EncodeSecret inserts it and DecodeSecret strips it.
+	SecretSeparator = '-'
 )
 
 // DeriveKeys derives three independent 32-byte keys directly from the generated
@@ -70,8 +65,8 @@ const (
 //	raw[64:96]  commitKey — key-commitment HMAC
 //
 // HKDF is a key-expansion function, not a password-stretching function. It is
-// the right primitive here only because secret is generated 262-bit random
-// material; never pass a user-chosen passphrase, because doing so removes all
+// the right primitive here only because secret is a generated 256-bit random
+// key; never pass a user-chosen passphrase, because doing so removes all
 // brute-force resistance (see MinSecretLength).
 //
 // The info string separates this derivation from any other use of the same
@@ -123,34 +118,67 @@ func splitKeyTriple(raw []byte, lock bool) (encKey, macKey, commitKey []byte) {
 // GenerateSalt creates a 16-byte random salt for the KDF using crypto/rand.
 func GenerateSalt() ([]byte, error) { return randRead(SaltSize) }
 
-// GenerateSecret generates a new encryption secret: SecretLength random
-// characters from CharacterPool, with no formatting of any kind.
+// GenerateSecret returns a fresh 256-bit key from the operating system CSPRNG.
 //
-// The returned slice is the secret exactly as the user receives it and exactly
-// as it is used for key derivation. The caller owns it and must zero it with
-// ZeroBytes when done.
+// The returned slice is the key material used for key derivation; it is never
+// shown to the user directly. EncodeSecret produces the printable form. The
+// caller owns the slice and must zero it with ZeroBytes when done.
 func GenerateSecret() ([]byte, error) {
-	raw, err := GenerateSecurePassword(SecretLength, CharacterPool)
-	if err != nil {
-		return nil, err
+	key := make([]byte, SecretLength)
+	if _, err := rand.Read(key); err != nil {
+		return nil, fmt.Errorf("failed to read random key: %w", err)
 	}
-	MlockBytes(raw)
-	return raw, nil
+	MlockBytes(key)
+	return key, nil
 }
 
-// UppercaseTypedSecret ASCII-uppercases an interactively typed secret. Generated
-// secrets are uppercase letters and digits, so case carries no information and
-// typing one in lowercase should not fail. Secrets read from a file are used
-// byte-for-byte and are not passed through this.
-func UppercaseTypedSecret(secret []byte) []byte {
-	out := make([]byte, len(secret))
-	for i, c := range secret {
-		if c >= 'a' && c <= 'z' {
-			c -= 'a' - 'A'
+// EncodeSecret returns the printable form of a key: RFC 4648 base64 with a
+// separator every SecretGroupSize characters. A 32-byte key becomes 44 base64
+// characters in eleven groups of four — 54 characters with the separators.
+func EncodeSecret(key []byte) string {
+	encoded := base64.StdEncoding.EncodeToString(key)
+	var b strings.Builder
+	b.Grow(len(encoded) + len(encoded)/SecretGroupSize)
+	for i := 0; i < len(encoded); i++ {
+		if i > 0 && i%SecretGroupSize == 0 {
+			b.WriteByte(SecretSeparator)
 		}
-		out[i] = c
+		b.WriteByte(encoded[i])
 	}
-	return out
+	return b.String()
+}
+
+// DecodeSecret parses the printable form back into the raw key bytes.
+// Separators and whitespace are ignored. Padded and unpadded RFC 4648 base64 are
+// both accepted, but the result must be exactly SecretLength bytes: anything
+// else is rejected rather than being used as key material.
+func DecodeSecret(display string) ([]byte, error) {
+	cleaned := make([]byte, 0, len(display))
+	for i := 0; i < len(display); i++ {
+		switch display[i] {
+		case SecretSeparator, ' ', '\t', '\r', '\n':
+			continue
+		}
+		cleaned = append(cleaned, display[i])
+	}
+	if len(cleaned) == 0 {
+		return nil, fmt.Errorf("secret is empty")
+	}
+
+	key, err := base64.StdEncoding.DecodeString(string(cleaned))
+	if err != nil {
+		// RFC 4648 permits omitting the padding; accept that form too.
+		raw, rawErr := base64.RawStdEncoding.DecodeString(string(cleaned))
+		if rawErr != nil {
+			return nil, fmt.Errorf("secret is not valid RFC 4648 base64: %w", err)
+		}
+		key = raw
+	}
+	if len(key) != SecretLength {
+		return nil, fmt.Errorf("secret decodes to %d bytes, want a %d-byte key", len(key), SecretLength)
+	}
+	MlockBytes(key)
+	return key, nil
 }
 
 // randRead reads n cryptographically secure random bytes.
@@ -160,30 +188,6 @@ func randRead(n int) ([]byte, error) {
 		return nil, err
 	}
 	return b, nil
-}
-
-// GenerateSecurePassword generates a cryptographically secure, random password
-// from the given character pool using rejection sampling via crypto/rand.Int
-// to avoid modulo bias. The password is returned as []byte so it can be zeroed
-// after use.
-func GenerateSecurePassword(length int, pool string) ([]byte, error) {
-	if length <= 0 {
-		return nil, fmt.Errorf("length must be positive")
-	}
-
-	limit := big.NewInt(int64(len(pool)))
-	password := make([]byte, 0, length)
-
-	for i := 0; i < length; i++ {
-		n, err := rand.Int(rand.Reader, limit)
-		if err != nil {
-			return nil, fmt.Errorf("failed to read random byte: %w", err)
-		}
-		password = append(password, pool[n.Int64()])
-	}
-
-	MlockBytes(password)
-	return password, nil
 }
 
 // ZeroBytes overwrites the given byte slice with zeros.

@@ -84,10 +84,10 @@ func init() {
 	armor.Version = "Version: Cipherforge " + Version
 }
 
-// Generated secrets come from crypto.GenerateSecret: crypto.SecretLength random
-// characters drawn from crypto.CharacterPool, with no separators, so the user
-// can copy and paste them as a single string. The secret is used exactly as
-// generated; there is no alternate or legacy form.
+// Generated secrets come from crypto.GenerateSecret: a 256-bit random key from
+// the operating system CSPRNG. It is never shown raw; EncodeSecret prints it as
+// RFC 4648 base64 with a dash every four characters, and DecodeSecret turns a
+// typed or stored copy back into the key.
 
 func main() {
 	// Always show help for -h/--help, version for -v/--version.
@@ -403,7 +403,7 @@ func decryptFile(inputFile, outputFile string, password []byte, quiet, force, ba
 				ui.PrintWarning(fmt.Sprintf(
 					"The supplied secret did not authenticate %s, but a single-edit correction does. "+
 						"Update your stored copy.", filepath.Base(inputFile)))
-				fmt.Fprintf(os.Stderr, "cfo: corrected secret: %s\n", corrected)
+				fmt.Fprintf(os.Stderr, "cfo: corrected secret: %s\n", crypto.EncodeSecret(corrected))
 			}
 			defer crypto.ZeroBytes(corrected)
 
@@ -515,7 +515,7 @@ func copyFileTo(w io.Writer, path string) error {
 // protects, so anyone who captured the stream could decrypt it.
 func resolvePassword(operation string, ciphertextToStdout bool, secretFile string, quiet bool) ([]byte, error) {
 	if operation == "encrypt" {
-		p, err := crypto.GenerateSecret()
+		key, err := crypto.GenerateSecret()
 		if err != nil {
 			return nil, err
 		}
@@ -523,7 +523,7 @@ func resolvePassword(operation string, ciphertextToStdout bool, secretFile strin
 		if ciphertextToStdout {
 			secretDest = os.Stderr
 		}
-		fmt.Fprintf(secretDest, "%s\n", p)
+		fmt.Fprintf(secretDest, "%s\n", crypto.EncodeSecret(key))
 		// The reminder is informational. Suppress it under -q, and also when the
 		// secret itself is on stderr (-o -): that stream is then the machine-
 		// readable secret channel, and a second line would corrupt it for
@@ -531,7 +531,7 @@ func resolvePassword(operation string, ciphertextToStdout bool, secretFile strin
 		if !quiet && !ciphertextToStdout {
 			fmt.Fprintf(os.Stderr, "cfo: Save this generated secret — it cannot be recovered.\n")
 		}
-		return p, nil
+		return key, nil
 	}
 
 	// "-" means "read it the usual way": for decryption that is the terminal
@@ -545,23 +545,26 @@ func resolvePassword(operation string, ciphertextToStdout bool, secretFile strin
 		if err != nil {
 			return nil, err
 		}
-		if len(p) > 0 {
-			// Generated secrets are uppercase letters and digits, so accepting
-			// lowercase removes a needless source of "wrong secret" failures.
-			normalized := crypto.UppercaseTypedSecret(p)
-			crypto.ZeroBytes(p)
-			return normalized, nil
+		if len(p) == 0 {
+			ui.PrintError("Generated secret cannot be empty")
+			continue
 		}
-		ui.PrintError("Generated secret cannot be empty")
+		key, decErr := crypto.DecodeSecret(string(p))
+		crypto.ZeroBytes(p)
+		if decErr != nil {
+			ui.PrintError(decErr.Error())
+			continue
+		}
+		return key, nil
 	}
 }
 
 // readSecretFile reads a secret from a file rather than the terminal, keeping it
 // out of shell history and out of the terminal's scrollback.
 //
-// Trailing CR/LF is stripped (text editors add it); nothing else is changed, so
-// the secret is used byte-for-byte as stored. The raw read buffer is wiped
-// before returning, and the returned slice is locked.
+// Trailing CR/LF is stripped (text editors add it), then the value is decoded
+// from RFC 4648 base64 exactly like a typed secret. The raw read buffer is wiped
+// before returning, and the returned key is locked.
 func readSecretFile(path string) ([]byte, error) {
 	info, err := os.Stat(path)
 	if err != nil {
@@ -581,10 +584,12 @@ func readSecretFile(path string) ([]byte, error) {
 		return nil, fmt.Errorf("secret file %q is empty", path)
 	}
 
-	secret := append([]byte(nil), trimmed...)
+	key, decErr := crypto.DecodeSecret(string(trimmed))
 	crypto.ZeroBytes(raw)
-	crypto.MlockBytes(secret)
-	return secret, nil
+	if decErr != nil {
+		return nil, fmt.Errorf("secret file %q: %w", path, decErr)
+	}
+	return key, nil
 }
 
 // expandInputPaths expands glob patterns into concrete file paths.
@@ -668,9 +673,9 @@ func showHelp() {
 	fmt.Println("  3  not a valid .cfo file, unsupported version, or corrupt/tampered data")
 
 	fmt.Println("\nNotes:")
-	fmt.Println("  The generated secret is 52 characters with no separators — copy it as one")
-	fmt.Println("  string; it cannot be recovered. Lowercase is accepted when typing it;")
-	fmt.Println("  secret files are read exactly as stored.")
+	fmt.Println("  The generated secret is a 256-bit key shown as RFC 4648 base64 with a")
+	fmt.Println("  dash every four characters — copy it as shown; it cannot be recovered.")
+	fmt.Println("  Dashes are optional when entering it; secret files are decoded the same way.")
 	fmt.Println("  With -o -, the generated secret is written to stderr so that it never")
 	fmt.Println("  shares the stdout stream that carries the ciphertext.")
 	fmt.Println("  Keys are derived per file with HKDF-SHA256; there is no password KDF to tune.")

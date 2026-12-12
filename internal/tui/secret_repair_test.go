@@ -8,17 +8,19 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/vilshansen/cipherforge-go/internal/armor"
+	"github.com/vilshansen/cipherforge-go/internal/crypto"
 	"github.com/vilshansen/cipherforge-go/pkg/cipherforge"
 )
 
-// repairableSecret mirrors the shape of a generated secret: 52 pool characters
-// in thirteen groups of four.
-const repairableSecret = "7QK29XZ4RT6HN3VW8BDF5GJ2MNPQRSTUVWXYZ345678MNPQRSTUV"
+// repairableSecret is a fixed 32-byte key; repairableDisplay is the printable
+// form the results screen shows.
+const repairableSecret = "0123456789abcdef0123456789abcdef"
 
-// oneEditAway returns a secret differing from repairableSecret in the last
-// character.
+var repairableDisplay = crypto.EncodeSecret([]byte(repairableSecret))
+
+// oneEditAway returns the same key with its last byte changed.
 func oneEditAway() string {
-	return repairableSecret[:len(repairableSecret)-1] + "H"
+	return repairableSecret[:len(repairableSecret)-1] + "\x00"
 }
 
 func TestResultsShowsCorrectedSecret(t *testing.T) {
@@ -28,14 +30,14 @@ func TestResultsShowsCorrectedSecret(t *testing.T) {
 		height:  24,
 		results: buildResults("decrypt", "in.cfo", "out.txt", nil, "", "", false),
 	}
-	m.results.correctedSecret = repairableSecret
+	m.results.correctedSecret = repairableDisplay
 	m.results.SetSize(80, 24)
 
 	view := m.View()
 	if !strings.Contains(view, "Your secret was mistyped") {
 		t.Errorf("results screen does not explain the mistyped secret:\n%s", view)
 	}
-	if !strings.Contains(view, repairableSecret) {
+	if !strings.Contains(view, repairableDisplay) {
 		t.Errorf("results screen does not show the corrected secret:\n%s", view)
 	}
 }
@@ -47,10 +49,10 @@ func TestResultsHidesCorrectedSecretOnFailure(t *testing.T) {
 		height:  24,
 		results: buildResults("decrypt", "in.cfo", "out.txt", cipherforge.ErrNoRepair, "", "", false),
 	}
-	m.results.correctedSecret = repairableSecret
+	m.results.correctedSecret = repairableDisplay
 	m.results.SetSize(80, 24)
 
-	if view := m.View(); strings.Contains(view, repairableSecret) {
+	if view := m.View(); strings.Contains(view, repairableDisplay) {
 		t.Errorf("failed operation must not display a corrected secret:\n%s", view)
 	}
 }
@@ -67,7 +69,7 @@ func TestResultsCopyKeyPrefersCorrectedSecret(t *testing.T) {
 		height:  24,
 		results: buildResults("decrypt", "in.cfo", "out.txt", nil, "", "", false),
 	}
-	m.results.correctedSecret = repairableSecret
+	m.results.correctedSecret = repairableDisplay
 	m.results.SetSize(80, 24)
 
 	updated, _ := m.updateResults(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("c")})
@@ -78,7 +80,7 @@ func TestResultsCopyKeyPrefersCorrectedSecret(t *testing.T) {
 	if !got.results.copiedPwd {
 		t.Error("pressing c should copy the corrected secret and mark it copied")
 	}
-	if *board != repairableSecret {
+	if *board != repairableDisplay {
 		t.Errorf("clipboard = %q, want the corrected secret", *board)
 	}
 	if view := got.View(); !strings.Contains(view, "Corrected secret copied") {
@@ -154,8 +156,8 @@ func TestRunTextDecryptFailsWhenNoCorrectionExists(t *testing.T) {
 
 	ch := make(chan progressTickMsg, 256)
 
-	// Two characters wrong: outside the supported single-edit search.
-	unrelated := "Zq7vT-bN2wX-9kPmR-4sJhL-cF6yD-gK8uE-aW3nZ-xV5tB-mQ2rS"
+	// A different key: outside the supported single-edit search.
+	unrelated := strings.Repeat("Z", crypto.SecretLength)
 	got, corrected, err := runTextDecrypt(armored, []byte(unrelated), ch)
 	if err == nil {
 		t.Fatal("expected decryption with an unrelated secret to fail")

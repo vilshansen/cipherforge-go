@@ -326,7 +326,8 @@ func (m Model) handleProgressTick(msg progressTickMsg) (tea.Model, tea.Cmd) {
 		}
 		m.results = buildResults(m.operation, m.inputFile, m.outputFile, nil, m.genPassword, m.outputText, m.textMode)
 		m.results.SetSize(m.width, m.height)
-		m.results.correctedSecret = msg.correctedSecret
+		// RepairSecret returns the raw key; show and copy its encoded form.
+		m.results.correctedSecret = crypto.EncodeSecret([]byte(msg.correctedSecret))
 		m.screen = ScreenResults
 		return m, nil
 	}

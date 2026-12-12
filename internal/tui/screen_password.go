@@ -232,19 +232,27 @@ func (m *PasswordModel) toggleFocused() {
 func (m Model) confirmPassword() (tea.Model, tea.Cmd) {
 	if m.operation == "encrypt" {
 		m.passwordEntry.regenerate()
-		// genPassword is the secret exactly as generated and displayed; there is
-		// no alternate key form.
 		m.genPassword = m.passwordEntry.genPassword
-		m.password = []byte(m.passwordEntry.genPassword)
+		key, err := crypto.DecodeSecret(m.genPassword)
+		if err != nil {
+			m.showError(fmt.Errorf("generated secret is invalid: %w", err))
+			return m, nil
+		}
+		m.password = key
 	} else {
 		inputVal := m.passwordEntry.passwordInput.Value()
 		if inputVal == "" {
 			m.showError(fmt.Errorf("secret cannot be empty"))
 			return m, nil
 		}
-		// Generated secrets are uppercase letters and digits, so accepting
-		// lowercase means the user never has to think about case when typing one.
-		m.password = crypto.UppercaseTypedSecret([]byte(inputVal))
+		key, err := crypto.DecodeSecret(inputVal)
+		if err != nil {
+			// Stay on the screen and let the user paste it again, the same way a
+			// wrong secret is handled.
+			m.passwordEntry.retryMsg = "That is not a valid secret — paste it again."
+			return m, nil
+		}
+		m.password = key
 	}
 
 	m.base64 = m.passwordEntry.base64Enabled
@@ -289,17 +297,15 @@ func (m Model) startOperation(force bool) (tea.Model, tea.Cmd) {
 }
 
 func (m *PasswordModel) regenerate() {
-	pwd, err := crypto.GenerateSecret()
+	key, err := crypto.GenerateSecret()
 	if err != nil {
 		return
 	}
-	// The secret is held as a string because the Bubble Tea render path is
-	// string-only, and a string cannot be zeroed. Copying into a string
-	// duplicates the secret, so the []byte original is wiped here immediately:
-	// the copy is unavoidable and is about to be displayed anyway, but the
-	// slice does not need to outlive it.
-	m.genPassword = string(pwd)
-	crypto.ZeroBytes(pwd)
+	// The generated key is shown only in its encoded form. The string cannot be
+	// zeroed (the Bubble Tea render path is string-only), so the raw key is
+	// wiped immediately; the displayed value is re-decoded when it is used.
+	m.genPassword = crypto.EncodeSecret(key)
+	crypto.ZeroBytes(key)
 }
 
 func deriveOutputPathTUI(operation, inputFile string) string {

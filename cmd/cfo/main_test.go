@@ -331,7 +331,7 @@ func TestShowHelp(t *testing.T) {
 		"-f, --force",
 		"-h, --help",
 		"-v, --version",
-		"52 characters",
+		"RFC 4648",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("help output missing %q", want)
@@ -406,14 +406,15 @@ func TestHelpVersionFlags(t *testing.T) {
 // stream would otherwise hold the secret that protects it.
 func TestResolvePasswordKeepsSecretOffCiphertextStream(t *testing.T) {
 	secret, stdoutBytes, stderrBytes := resolvePasswordCaptured(t, true)
+	encoded := []byte(crypto.EncodeSecret(secret))
 
 	if len(secret) != crypto.SecretLength {
 		t.Fatalf("secret length = %d, want %d", len(secret), crypto.SecretLength)
 	}
-	if bytes.Contains(stdoutBytes, secret) {
+	if bytes.Contains(stdoutBytes, encoded) {
 		t.Errorf("CF70-001: generated secret leaked into the stdout ciphertext stream")
 	}
-	if !bytes.Contains(stderrBytes, secret) {
+	if !bytes.Contains(stderrBytes, encoded) {
 		t.Errorf("generated secret must be written to stderr; stderr was %q", stderrBytes)
 	}
 	// stderr is the machine-readable secret channel in this mode: scripts do
@@ -430,7 +431,7 @@ func TestResolvePasswordKeepsSecretOffCiphertextStream(t *testing.T) {
 func TestResolvePasswordWritesSecretToStdoutForFileOutput(t *testing.T) {
 	secret, stdoutBytes, _ := resolvePasswordCaptured(t, false)
 
-	if !bytes.Contains(stdoutBytes, secret) {
+	if !bytes.Contains(stdoutBytes, []byte(crypto.EncodeSecret(secret))) {
 		t.Errorf("for file output the generated secret must stay on stdout; stdout was %q", stdoutBytes)
 	}
 }
@@ -441,7 +442,7 @@ func TestResolvePasswordWritesSecretToStdoutForFileOutput(t *testing.T) {
 func TestResolvePasswordQuietSuppressesReminder(t *testing.T) {
 	secret, stdoutBytes, stderrBytes := resolvePasswordCapturedQuiet(t, false, true)
 
-	if !bytes.Contains(stdoutBytes, secret) {
+	if !bytes.Contains(stdoutBytes, []byte(crypto.EncodeSecret(secret))) {
 		t.Errorf("quiet mode must still emit the secret on stdout; stdout was %q", stdoutBytes)
 	}
 	if len(stderrBytes) != 0 {
@@ -626,8 +627,8 @@ func TestDecryptFileRepairsSingleCharacterSecretTypo(t *testing.T) {
 	if !bytes.Contains(stderrBytes, []byte(wantWarning)) {
 		t.Errorf("stderr missing the correction warning\n want: %q\n got:  %q", wantWarning, stderrBytes)
 	}
-	if !bytes.Contains(stderrBytes, secret) {
-		t.Errorf("expected the corrected secret on stderr, got %q", stderrBytes)
+	if !bytes.Contains(stderrBytes, []byte(crypto.EncodeSecret(secret))) {
+		t.Errorf("expected the corrected secret (encoded form) on stderr, got %q", stderrBytes)
 	}
 
 	got, err := os.ReadFile(outPath)
@@ -752,13 +753,13 @@ func TestExitCodeFor(t *testing.T) {
 	}
 }
 
-// TestResolvePasswordFromSecretFile covers -s/--secret-file: the secret is read
-// byte-for-byte from the file with only the trailing newline stripped.
+// TestResolvePasswordFromSecretFile covers -s/--secret-file: the file holds the
+// printable secret and is decoded back into the key.
 func TestResolvePasswordFromSecretFile(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "secret.txt")
-	want := "7QK29XZ4RT6HN3VW8BDF5GJ2MNPQRSTUVWXYZ345678MNPQRSTUV"
-	if err := os.WriteFile(path, []byte(want+"\r\n"), 0o600); err != nil {
+	key := []byte("0123456789abcdef0123456789abcdef")
+	if err := os.WriteFile(path, []byte(crypto.EncodeSecret(key)+"\r\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -766,8 +767,8 @@ func TestResolvePasswordFromSecretFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resolvePassword = %v, want success", err)
 	}
-	if string(got) != want {
-		t.Fatalf("secret = %q, want %q", got, want)
+	if !bytes.Equal(got, key) {
+		t.Fatalf("secret = %x, want %x", got, key)
 	}
 }
 
@@ -792,12 +793,12 @@ func TestResolvePasswordReportsMissingSecretFile(t *testing.T) {
 // TestDecryptWithSecretFileRoundTrips exercises the flag end to end rather than
 // just the resolver.
 func TestDecryptWithSecretFileRoundTrips(t *testing.T) {
-	secret := []byte("7QK29XZ4RT6HN3VW8BDF5GJ2MNPQRSTUVWXYZ345678MNPQRSTUV")
+	secret := []byte("0123456789abcdef0123456789abcdef")
 	plaintext := []byte("secret-file round trip")
 	cipherPath := encryptForTest(t, plaintext, secret)
 
 	secretPath := filepath.Join(t.TempDir(), "secret.txt")
-	if err := os.WriteFile(secretPath, append(append([]byte(nil), secret...), '\n'), 0o600); err != nil {
+	if err := os.WriteFile(secretPath, []byte(crypto.EncodeSecret(secret)+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	outPath := filepath.Join(t.TempDir(), "out.bin")
@@ -879,21 +880,16 @@ func TestCreateStdoutStagingUsesTempWhenAvailable(t *testing.T) {
 	}
 }
 
-// TestResolvePasswordKeepsPassphraseSecretFileVerbatim makes sure a secret file
-// is not case-folded: a passphrase, including its case, reaches the decrypter
-// untouched.
-func TestResolvePasswordKeepsPassphraseSecretFileVerbatim(t *testing.T) {
-	const want = "Mixed-Case passphrase with spaces and symbols !#?"
+// TestResolvePasswordRejectsNonBase64SecretFile makes sure a file that is not a
+// printable secret is reported instead of being used as raw key bytes.
+func TestResolvePasswordRejectsNonBase64SecretFile(t *testing.T) {
+	const notASecret = "Mixed-Case passphrase with spaces and symbols !#?"
 
 	path := filepath.Join(t.TempDir(), "secret.txt")
-	if err := os.WriteFile(path, []byte(want+"\n"), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(notASecret+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	got, err := resolvePassword("decrypt", false, path, false)
-	if err != nil {
-		t.Fatalf("resolvePassword: %v", err)
-	}
-	if string(got) != want {
-		t.Errorf("secret = %q, want the verbatim %q", got, want)
+	if _, err := resolvePassword("decrypt", false, path, false); err == nil {
+		t.Fatal("expected a non-base64 secret file to be rejected")
 	}
 }

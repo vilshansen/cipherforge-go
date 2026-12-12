@@ -129,7 +129,7 @@ the original. The original file is not modified or removed.
 
 ```
 cfo: Save this generated secret — it cannot be recovered.
-7QK29XZ4RT6HN3VW8BDF5GJ2MNPQRSTUVWXYZ345678MNPQRSTUV
+mNBs-bzW2-qH+X-QFFe-xJVl-M3oD-jUIo-pz3G-BEO9-PboX-coo=
 ```
 
 **Decrypt a file:**
@@ -277,7 +277,7 @@ When a candidate matches, decryption continues with it:
 
 ```
 cfo: warning: The supplied secret did not authenticate archive.cfo, but a single-edit correction does. Update your stored copy.
-cfo: corrected secret: 7QK29XZ4RT6HN3VW8BDF5GJ2MNPQRSTUVWXYZ345678MNPQRSTUV
+cfo: corrected secret: mNBs-bzW2-qH+X-QFFe-xJVl-M3oD-jUIo-pz3G-BEO9-PboX-coo=
 ```
 
 A candidate is accepted only when it reproduces the file's 256-bit key-commitment
@@ -356,31 +356,23 @@ Cipherforge generates the encryption secret automatically — human-chosen
 passwords are the leading cause of cryptographic failure in practice, so there
 is no option to supply one.
 
-The generated secret is 52 characters drawn from a 31-character clean pool
-(`2–9` and `A–Z` excluding `I`, `L`, and `O`) using `crypto/rand`, Go's interface
-to the operating system's cryptographically secure random number generator. Only
-uppercase letters and digits are used, and the pool excludes both members of
-every confusable pair (`0`/`O`, `1`/`I`/`L`), so a secret can be read aloud or
-transcribed from paper without ambiguity.
+The generated secret is a 256-bit key from `crypto/rand`, Go's interface to the
+operating system's cryptographically secure random number generator. It is shown
+as RFC 4648 base64 with a dash between every four characters — eleven groups, 54
+characters in total — so it can be copied and pasted as one line.
 
-It is printed as a single string with no separators, so it can be copied and
-pasted without editing. The secret is used byte-for-byte for key derivation;
-there is no alternate form. Lowercase is accepted when typing a secret, since a
-generated secret is uppercase; secret files are read exactly as stored.
+The dashes are formatting, not key material: when decrypting, they are stripped
+and the remaining text is base64-decoded back to the 32-byte key. Whitespace is
+ignored too, and both padded and unpadded base64 are accepted. Anything that does
+not decode to a 32-byte key is rejected rather than used as a key.
 
-**Why 52 characters?** Each character carries about 4.95 bits of entropy
-(log₂ 31 ≈ 4.95), so 52 characters give ~257.6 bits — above the 256-bit strength
-of the encryption key, while 51 characters would be only ~252.7 bits. Only the
-characters contribute entropy.
-
-**Rejection sampling** is used during generation to eliminate modulo bias.
-`crypto/rand.Int` draws an unbiased random integer in [0, poolSize), avoiding
-the favouritism toward early pool characters that a naive `byte % 31` would
-introduce. The result is a perfectly uniform distribution across all 31
-characters.
+**Why this shape?** The key itself is 32 random bytes — 256 bits, matching the
+encryption key. Base64 is the shortest widely-understood text encoding for those
+bytes, and the four-character grouping keeps a 54-character string readable
+without adding anything the user has to type.
 
 ```
-7QK29XZ4RT6HN3VW8BDF5GJ2MNPQRSTUVWXYZ345678MNPQRSTUV
+mNBs-bzW2-qH+X-QFFe-xJVl-M3oD-jUIo-pz3G-BEO9-PboX-coo=
 ```
 
 The generated secret is emitted once, at the time of encryption, and is the

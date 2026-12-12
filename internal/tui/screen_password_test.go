@@ -1,52 +1,84 @@
 package tui
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 
 	"github.com/vilshansen/cipherforge-go/internal/crypto"
 )
 
-// TestConfirmPasswordUppercasesTypedSecret covers the case-insensitive entry
-// rule: generated secrets are uppercase, so typing one in lowercase must work.
-func TestConfirmPasswordUppercasesTypedSecret(t *testing.T) {
+// passwordTestKey is a fixed key and passwordTestDisplay its printable form.
+var (
+	passwordTestKey     = []byte("0123456789abcdef0123456789abcdef")
+	passwordTestDisplay = crypto.EncodeSecret(passwordTestKey)
+)
+
+// TestConfirmPasswordDecodesTypedSecret covers the entry path: the printable
+// secret is decoded back into the key before use.
+func TestConfirmPasswordDecodesTypedSecret(t *testing.T) {
 	m := Model{
 		operation:     "decrypt",
 		textMode:      true,
 		passwordEntry: NewPasswordModel("decrypt", "text input"),
 	}
-	m.passwordEntry.passwordInput.SetValue("7qk2-9xz4-rt6h-n3vw")
+	m.passwordEntry.passwordInput.SetValue(passwordTestDisplay)
 
 	got, _ := m.confirmPassword()
 	nm := got.(Model)
 
-	if want := "7QK2-9XZ4-RT6H-N3VW"; string(nm.password) != want {
-		t.Errorf("password = %q, want the uppercased %q", nm.password, want)
+	if !bytes.Equal(nm.password, passwordTestKey) {
+		t.Errorf("password = %x, want %x", nm.password, passwordTestKey)
 	}
 }
 
-// TestConfirmPasswordKeepsUppercase covers the normal path: an already
-// uppercase secret is unchanged.
-func TestConfirmPasswordKeepsUppercase(t *testing.T) {
+// TestConfirmPasswordAcceptsSecretWithoutDashes covers the separator-optional
+// rule: the dashes are display formatting, not part of the key.
+func TestConfirmPasswordAcceptsSecretWithoutDashes(t *testing.T) {
 	m := Model{
 		operation:     "decrypt",
 		textMode:      true,
 		passwordEntry: NewPasswordModel("decrypt", "text input"),
 	}
-	const secret = "7QK2-9XZ4-RT6H-N3VW"
-	m.passwordEntry.passwordInput.SetValue(secret)
+	m.passwordEntry.passwordInput.SetValue(strings.ReplaceAll(passwordTestDisplay, "-", ""))
 
 	got, _ := m.confirmPassword()
 	nm := got.(Model)
 
-	if string(nm.password) != secret {
-		t.Errorf("password = %q, want unchanged %q", nm.password, secret)
+	if !bytes.Equal(nm.password, passwordTestKey) {
+		t.Errorf("password = %x, want %x", nm.password, passwordTestKey)
 	}
 }
 
-// TestConfirmPasswordEncryptUsesTheSecretAsDisplayed checks that the key is the
-// secret exactly as generated: there is no alternate key form.
-func TestConfirmPasswordEncryptUsesTheSecretAsDisplayed(t *testing.T) {
+// TestConfirmPasswordRejectsInvalidSecret covers a paste that is not RFC 4648
+// base64: the user stays on the screen and nothing is used as a key.
+func TestConfirmPasswordRejectsInvalidSecret(t *testing.T) {
+	m := Model{
+		screen:        ScreenPassword,
+		operation:     "decrypt",
+		textMode:      true,
+		passwordEntry: NewPasswordModel("decrypt", "text input"),
+	}
+	m.passwordEntry.passwordInput.SetValue("not a secret")
+
+	got, _ := m.confirmPassword()
+	nm := got.(Model)
+
+	if nm.password != nil {
+		t.Errorf("password = %x, want nil for invalid input", nm.password)
+	}
+	if nm.passwordEntry.retryMsg == "" {
+		t.Error("an invalid secret should show a retry message")
+	}
+	if nm.screen != ScreenPassword {
+		t.Errorf("screen = %v, want ScreenPassword", nm.screen)
+	}
+}
+
+// TestConfirmPasswordEncryptDisplaysEncodedKey checks the two forms on the
+// encryption path: the user sees the encoded secret, and the key is the decoded
+// bytes.
+func TestConfirmPasswordEncryptDisplaysEncodedKey(t *testing.T) {
 	m := Model{
 		operation:     "encrypt",
 		textMode:      true,
@@ -56,13 +88,17 @@ func TestConfirmPasswordEncryptUsesTheSecretAsDisplayed(t *testing.T) {
 	got, _ := m.confirmPassword()
 	nm := got.(Model)
 
-	if len(nm.genPassword) != crypto.SecretLength {
-		t.Errorf("displayed secret length = %d, want %d", len(nm.genPassword), crypto.SecretLength)
+	if len(nm.password) != crypto.SecretLength {
+		t.Errorf("key length = %d, want %d bytes", len(nm.password), crypto.SecretLength)
 	}
-	if strings.ContainsRune(nm.genPassword, '-') {
-		t.Errorf("displayed secret contains a separator: %q", nm.genPassword)
+	if count := strings.Count(nm.genPassword, string(crypto.SecretSeparator)); count != 10 {
+		t.Errorf("displayed secret has %d separators, want 10: %q", count, nm.genPassword)
 	}
-	if string(nm.password) != nm.genPassword {
-		t.Errorf("key %q differs from the displayed secret %q", nm.password, nm.genPassword)
+	decoded, err := crypto.DecodeSecret(nm.genPassword)
+	if err != nil {
+		t.Fatalf("displayed secret does not decode: %v", err)
+	}
+	if !bytes.Equal(decoded, nm.password) {
+		t.Errorf("displayed secret decodes to %x, key is %x", decoded, nm.password)
 	}
 }

@@ -90,7 +90,7 @@ func ReadPasswordFromTerminal(prompt string) ([]byte, error) {
 }
 
 // maxPasswordInput is the capacity pre-allocated for a password read from a
-// terminal or a pipe. A generated secret is 52 characters as displayed and the
+// terminal or a pipe. A generated secret is 54 characters as displayed and the
 // longest historical format was 64, so this leaves ample headroom: append cannot
 // grow the slice for any realistic input. Longer input still works; it simply
 // reallocates.
