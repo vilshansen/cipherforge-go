@@ -431,3 +431,9 @@ func TestBuildAADBindsSalt(t *testing.T) {
 		t.Error("AAD must depend on the file salt")
 	}
 }
+
+// isSecretError reports whether err means the supplied secret did not derive the
+// file's keys, as opposed to the file itself being invalid or damaged.
+func isSecretError(err error) bool {
+	return errors.Is(err, ErrAuthenticationFailed) || errors.Is(err, ErrKeyCommitmentFailed)
+}

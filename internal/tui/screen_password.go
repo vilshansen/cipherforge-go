@@ -318,4 +318,3 @@ func (m *PasswordModel) regenerate() {
 	m.genPassword = crypto.EncodeSecret(key)
 	crypto.ZeroBytes(key)
 }
-

@@ -678,8 +678,6 @@ func TestDecryptWithSecretFileRoundTrips(t *testing.T) {
 	}
 }
 
-
-
 // TestResolvePasswordRejectsNonBase32SecretFile makes sure a file that is not a
 // printable secret is reported instead of being used as raw key bytes.
 func TestResolvePasswordRejectsNonBase32SecretFile(t *testing.T) {

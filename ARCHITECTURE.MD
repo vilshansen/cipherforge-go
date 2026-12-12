@@ -275,7 +275,7 @@ single statically-linked executable.
 
 ## Build System
 
-Building is driven by one Go program, [`tools/build`](tools/build/main.go),
+Building is driven by one Go program, [`tools/build`](tools/build),
 invoked from the repository root:
 
 ```bash

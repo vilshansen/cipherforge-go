@@ -724,7 +724,7 @@ libc/CGo runtime dependency. `git` is never required to compile.
 
 ### The build entry point
 
-One Go program, [`tools/build`](tools/build/main.go), does everything: unit
+One Go program, [`tools/build`](tools/build), does everything: unit
 tests, the integration suite, cross-compilation, checksums and the source
 archive. There are no shell or PowerShell build scripts to drift out of sync —
 run it from the repository root.

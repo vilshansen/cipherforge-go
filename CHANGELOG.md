@@ -4,6 +4,12 @@
 
 ### Breaking
 
+- **The deprecated `NewEncrypterWithParams` constructor is removed**, along with
+  `ErrParamsUnsupported`. It existed only to reject v6 Argon2 parameters; with a
+  generated 256-bit key there is no parameter block to configure, so
+  `NewEncrypter` is the only constructor. `IsSecretError` is no longer exported:
+  it only classified errors for the repair path, which is gone.
+
 - **Automatic correction of a mistyped secret is removed.** A secret that does
   not authenticate a file is simply wrong: the CLI exits with code 2, the TUI
   returns to the secret screen, and nothing is retried. The `RepairSecret` API,
@@ -11,6 +17,17 @@
   results-screen corrected-secret box and the `FuzzRepairSecret` target are gone.
   The key-commitment tag still detects a wrong secret; it is no longer used to
   search for a right one.
+
+### Changed
+
+- **Internal simplification with no behaviour change.** The CLI and TUI now
+  share one staged-output implementation (`publish.Stage`) and one output-path
+  rule (`internal/naming`); the `.cfo` header and trailer are read and written
+  through one set of helpers in `cipherforge`; the password prompt uses one
+  byte-wise reader; the build tool is split into `main.go`, `build.go` and
+  `package.go`; and dead helpers (`PrintHeader`, `PrintInfo`, the unused test
+  capture helper) are removed.
+
 
 ## v10.0.0 (2026-12-12)
 
