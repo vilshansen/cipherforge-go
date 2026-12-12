@@ -220,81 +220,40 @@ func encryptFile(inputFile, outputFile string, password []byte, quiet, force, ba
 		defer in.Close()
 	}
 
-	// Always write to a temporary file in the destination directory and
-	// atomically rename it into place on success, so a failed or interrupted
-	// encryption never leaves a partial output file at the final path.
-	var out *os.File
-	writePath := outputFile
-	if outputFile == "-" {
-		out = os.Stdout
-	} else {
-		var err error
-		out, err = os.CreateTemp(filepath.Dir(outputFile), ".cfo-encrypt-*")
-		if err != nil {
-			return fmt.Errorf("cannot create temp file for encryption: %w", err)
-		}
-		writePath = out.Name()
-	}
-
-	// Automatic cleanup on failure: the closure captures `succeeded` and
-	// `writePath` by reference. If we return with an error, the defer
-	// removes the temporary file.
-	succeeded := false
-	defer func() {
-		if outputFile != "-" {
-			out.Close()
-			if !succeeded {
-				os.Remove(writePath)
-			}
-		}
-	}()
-
-	if !quiet && outputFile != "-" {
-		if inputFile == "-" {
-			fmt.Fprintln(os.Stderr, "(stdin)")
-		} else {
-			fmt.Fprintln(os.Stderr, filepath.Base(inputFile))
-		}
-	}
-
 	enc := cipherforge.NewEncrypter(password)
-
-	// Wrap output in ASCII armor if requested: base64 wrapped at 68 cols
-	// with BEGIN/END markers (GPG-style).
-	var writer io.Writer = out
-	var armorCloser io.WriteCloser
-	if base64 {
-		armorCloser = armor.EncodeWriter(out)
-		writer = armorCloser
+	opts := publish.StageOptions{
+		Dest:        outputFile,
+		Force:       force,
+		TempPattern: ".cfo-encrypt-*",
 	}
-
-	err := enc.Encrypt(in, writer, nil) // nil = no progress callback
-
-	// Must close the armor writer to flush remaining bytes and emit the footer.
-	if armorCloser != nil {
-		if closeErr := armorCloser.Close(); closeErr != nil && err == nil {
-			err = closeErr
-		}
-	}
-
-	if err == nil {
-		if outputFile != "-" {
-			// Durability before the rename: otherwise a crash can leave the
-			// final name pointing at a file whose data never reached disk.
-			if serr := out.Sync(); serr != nil {
-				return serr
+	err := publish.Stage(opts, func(out *os.File) error {
+		if !quiet && outputFile != "-" {
+			if inputFile == "-" {
+				fmt.Fprintln(os.Stderr, "(stdin)")
+			} else {
+				fmt.Fprintln(os.Stderr, filepath.Base(inputFile))
 			}
 		}
-		succeeded = true
-		if outputFile != "-" {
-			out.Close() // Must close before rename on Windows
-			if rerr := publishOutput(writePath, outputFile, force); rerr != nil {
-				os.Remove(writePath) // ciphertext only, nothing secret to wipe
-				return rerr
+
+		// Wrap output in ASCII armor if requested: base64 wrapped at 68 cols
+		// with BEGIN/END markers (GPG-style). The closer must run before the
+		// staging file is flushed and published.
+		var writer io.Writer = out
+		var armorCloser io.WriteCloser
+		if base64 {
+			armorCloser = armor.EncodeWriter(out)
+			writer = armorCloser
+		}
+
+		encErr := enc.Encrypt(in, writer, nil) // nil = no progress callback
+		if armorCloser != nil {
+			if closeErr := armorCloser.Close(); closeErr != nil && encErr == nil {
+				encErr = closeErr
 			}
 		}
-	}
-	return err
+		return encErr
+	})
+	return publish.DescribeExists(err, "output file %q was created while processing (use -f to overwrite)")
 }
 
 // decryptFile handles I/O setup for decryption and delegates to the Decrypter engine.
@@ -333,125 +292,25 @@ func decryptFile(inputFile, outputFile string, password []byte, quiet, force, ba
 		reader = in
 	}
 
-	// Decrypted plaintext is always staged in a temporary file and published only
-	// after the whole payload has authenticated:
-	//   - file target: atomically renamed into place, so a failed or interrupted
-	//     decryption never leaves partial plaintext at the final path;
-	//   - stdout: streamed out on success only, so a ciphertext whose later
-	//     segment was modified never exposes the earlier plaintext segments to
-	//     whatever is consuming stdout.
-	// os.CreateTemp is like Java's Files.createTempFile(). For a file target the
-	// temp file lives in the destination directory because rename across
-	// filesystems is not atomic.
-	var out *os.File
-	if outputFile == "-" {
-		out, err = createStdoutStaging()
-	} else {
-		out, err = os.CreateTemp(filepath.Dir(outputFile), ".cfo-decrypt-*")
+	opts := publish.StageOptions{
+		Dest:          outputFile,
+		Force:         force,
+		TempPattern:   ".cfo-decrypt-*",
+		WipeOnFailure: true,
+		StageStdout:   outputFile == "-",
 	}
-	if err != nil {
-		return fmt.Errorf("cannot create temp file for atomic decrypt: %w", err)
-	}
-	writePath := out.Name()
-
-	// Automatic cleanup unless the staged plaintext was successfully published.
-	// The staged file holds plaintext, so it is overwritten before removal:
-	// unlinking alone leaves the bytes recoverable on disk.
-	published := false
-	defer func() {
-		if !published {
-			out.Close()
-			_ = publish.WipeAndRemove(writePath)
+	err = publish.Stage(opts, func(out *os.File) error {
+		if !quiet && outputFile != "-" {
+			fmt.Fprintln(os.Stderr, filepath.Base(inputFile))
 		}
-	}()
-
-	if !quiet && outputFile != "-" {
-		fmt.Fprintln(os.Stderr, filepath.Base(inputFile))
-	}
-
-	dec := cipherforge.NewDecrypter(password)
-	if err := dec.Decrypt(reader, out, nil); err != nil {
-		return err
-	}
-
-	// The entire payload authenticated. Flush the staged plaintext to disk
-	// before publishing: without the sync the rename can be durable while the
-	// data is not, and a crash would then expose a truncated file under the
-	// final name. Close before publishing too, because the copy and the rename
-	// both read the file back and Windows will not rename an open file.
-	if serr := out.Sync(); serr != nil {
-		return serr
-	}
-	if err := out.Close(); err != nil {
-		return err
-	}
-
-	// Publish the staged plaintext.
-	if outputFile == "-" {
-		if err := copyFileTo(os.Stdout, writePath); err != nil {
-			return err
-		}
-		_ = publish.WipeAndRemove(writePath)
-		published = true
-		return nil
-	}
-
-	if err := publishOutput(writePath, outputFile, force); err != nil {
-		return err
-	}
-	published = true
-	return nil
+		return cipherforge.NewDecrypter(password).Decrypt(reader, out, nil)
+	})
+	return publish.DescribeExists(err, "output file %q was created while processing (use -f to overwrite)")
 }
 
 // createStdoutStaging creates the file that plaintext is staged in before it is
 // streamed to stdout.
 //
-// It prefers the system temp directory, but falls back to the working directory:
-// hardened and sandboxed environments can deny a process write access to the
-// system temp directory, and a decryption to stdout should not fail merely
-// because of where its staging file lives. The file is removed (and wiped) as
-// usual once it has been published or the operation fails.
-func createStdoutStaging() (*os.File, error) {
-	f, err := os.CreateTemp("", ".cfo-stdout-*")
-	if err == nil {
-		return f, nil
-	}
-	fallback, ferr := os.CreateTemp(".", ".cfo-stdout-*")
-	if ferr != nil {
-		return nil, fmt.Errorf("temp directory: %v; working directory: %v", err, ferr)
-	}
-	return fallback, nil
-}
-
-// publishOutput moves the staged output into place and translates the shared
-// publish.ErrExists into the CLI's wording and remedy hint. The check is
-// repeated inside publish.Publish immediately before the move, because the
-// check in processFile runs before the whole encryption or decryption: without
-// it, a file created at outputFile during a long run would be silently
-// clobbered even though -f was never given.
-func publishOutput(writePath, outputFile string, force bool) error {
-	err := publish.Publish(writePath, outputFile, force)
-	var exists *publish.ExistsError
-	if errors.As(err, &exists) {
-		return fmt.Errorf("output file %q was created while processing (use -f to overwrite)", outputFile)
-	}
-	return err
-}
-
-// copyFileTo copies the contents of the file at path to w. It is used to release
-// staged plaintext to stdout only once the complete ciphertext has
-// authenticated, so a modified segment cannot leak earlier plaintext.
-func copyFileTo(w io.Writer, path string) error {
-	f, err := os.Open(path)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-
-	_, err = io.Copy(w, f)
-	return err
-}
-
 // resolvePassword generates a secret for encryption or obtains one for
 // decryption: from a file when -s/--secret-file was given, otherwise from the
 // terminal or piped stdin.

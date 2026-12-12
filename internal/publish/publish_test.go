@@ -171,3 +171,64 @@ func TestWipeAndRemoveOnMissingFileIsHarmless(t *testing.T) {
 		t.Errorf("path exists after WipeAndRemove (err = %v)", statErr)
 	}
 }
+
+// TestCreateStdoutStagingFallsBackToWorkingDirectory covers the hardened-
+// environment case: when the system temp directory cannot be written, staging
+// for a decrypt-to-stdout must fall back to the working directory instead of
+// failing the whole operation.
+func TestCreateStdoutStagingFallsBackToWorkingDirectory(t *testing.T) {
+	dir := t.TempDir()
+	original, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(original) })
+
+	// Point the temp directory at a path that cannot exist, so the preferred
+	// location fails and the fallback has to be used.
+	missing := filepath.Join(dir, "no-such-temp-dir")
+	t.Setenv("TMP", missing)
+	t.Setenv("TEMP", missing)
+	t.Setenv("TMPDIR", missing)
+
+	f, err := createStdoutStaging()
+	if err != nil {
+		t.Fatalf("createStdoutStaging: %v", err)
+	}
+	t.Cleanup(func() { _ = os.Remove(f.Name()); _ = f.Close() })
+
+	// The fallback path is relative to the working directory, so resolve it
+	// before comparing.
+	abs, err := filepath.Abs(f.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := filepath.Dir(abs), dir; got != want {
+		t.Errorf("staging file in %q, want the working directory %q", got, want)
+	}
+	if _, err := f.WriteString("plaintext"); err != nil {
+		t.Errorf("fallback staging file is not writable: %v", err)
+	}
+}
+
+// TestCreateStdoutStagingUsesTempWhenAvailable is the normal path: a writable
+// temp directory is preferred over the working directory.
+func TestCreateStdoutStagingUsesTempWhenAvailable(t *testing.T) {
+	temp := t.TempDir()
+	t.Setenv("TMP", temp)
+	t.Setenv("TEMP", temp)
+	t.Setenv("TMPDIR", temp)
+
+	f, err := createStdoutStaging()
+	if err != nil {
+		t.Fatalf("createStdoutStaging: %v", err)
+	}
+	t.Cleanup(func() { _ = os.Remove(f.Name()); _ = f.Close() })
+
+	if got := filepath.Dir(f.Name()); got != temp {
+		t.Errorf("staging file in %q, want the temp directory %q", got, temp)
+	}
+}

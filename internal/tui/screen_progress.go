@@ -3,11 +3,9 @@ package tui
 import (
 	"bufio"
 	"bytes"
-	"errors"
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -18,20 +16,6 @@ import (
 	"github.com/vilshansen/cipherforge-go/internal/publish"
 	"github.com/vilshansen/cipherforge-go/pkg/cipherforge"
 )
-
-// publishOutput moves the staged output into place and translates the shared
-// publish.ErrExists into wording that makes sense without a -f flag. The check
-// inside publish.Publish runs immediately before the move, so a file that
-// appeared at the output path while the operation was running is left alone
-// instead of replacing work the user never agreed to lose.
-func publishOutput(writePath, outputFile string, force bool) error {
-	err := publish.Publish(writePath, outputFile, force)
-	var exists *publish.ExistsError
-	if errors.As(err, &exists) {
-		return fmt.Errorf("output file %q appeared while processing, so it was left untouched and nothing was written", outputFile)
-	}
-	return err
-}
 
 // barStyle colours the filled portion of the progress bar — matches password box.
 var barStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("226"))
@@ -148,55 +132,35 @@ func runEncrypt(inputFile, outputFile string, password []byte, base64, force boo
 	}
 	defer in.Close()
 
-	// Write to a temporary file in the destination directory and move it into
-	// place on success, so a failed or interrupted encryption never leaves a
-	// partial output file at the final path.
-	succeeded := false
-	out, err := os.CreateTemp(filepath.Dir(outputFile), ".cfo-encrypt-*")
-	if err != nil {
-		return fmt.Errorf("create temp output: %w", err)
-	}
-	writePath := out.Name()
-	defer func() {
-		out.Close()
-		if !succeeded {
-			os.Remove(writePath)
-		}
-	}()
-
-	var writer io.Writer = bufio.NewWriterSize(out, 1024*1024)
-	bufWriter := writer.(*bufio.Writer)
-	var armorCloser io.WriteCloser
-	if base64 {
-		armorCloser = armor.EncodeWriter(bufWriter)
-		writer = armorCloser
-	}
-
 	enc := cipherforge.NewEncrypter(password)
-	err = enc.Encrypt(in, writer, func(bytes int64) {
-		sendProgress(ch, bytes)
+	opts := publish.StageOptions{
+		Dest:        outputFile,
+		Force:       force,
+		TempPattern: ".cfo-encrypt-*",
+	}
+	err = publish.Stage(opts, func(out *os.File) error {
+		bufWriter := bufio.NewWriterSize(out, 1024*1024)
+		var writer io.Writer = bufWriter
+		var armorCloser io.WriteCloser
+		if base64 {
+			armorCloser = armor.EncodeWriter(bufWriter)
+			writer = armorCloser
+		}
+
+		encErr := enc.Encrypt(in, writer, func(bytes int64) {
+			sendProgress(ch, bytes)
+		})
+		if armorCloser != nil {
+			if closeErr := armorCloser.Close(); closeErr != nil && encErr == nil {
+				encErr = closeErr
+			}
+		}
+		if flushErr := bufWriter.Flush(); flushErr != nil && encErr == nil {
+			encErr = flushErr
+		}
+		return encErr
 	})
-
-	if armorCloser != nil {
-		if closeErr := armorCloser.Close(); closeErr != nil && err == nil {
-			err = closeErr
-		}
-	}
-	if flushErr := bufWriter.Flush(); flushErr != nil && err == nil {
-		err = flushErr
-	}
-
-	if err == nil {
-		succeeded = true
-		// Close before publishing: the rename reads the file back, and Windows
-		// will not rename a file that is still open.
-		out.Close()
-		if rerr := publishOutput(writePath, outputFile, force); rerr != nil {
-			os.Remove(writePath)
-			return rerr
-		}
-	}
-	return err
+	return publish.DescribeExists(err, "output file %q appeared while processing, so it was left untouched and nothing was written")
 }
 
 func runDecrypt(inputFile, outputFile string, password []byte, base64, force bool, ch chan<- progressTickMsg) error {
@@ -217,43 +181,19 @@ func runDecrypt(inputFile, outputFile string, password []byte, base64, force boo
 		defer in.Close()
 	}
 
-	// Always write to a temporary file in the destination directory and
-	// atomically rename it into place on success, so a failed or interrupted
-	// decryption never leaves partial plaintext at the final path. The staged
-	// file holds plaintext, so failures overwrite it before removing it.
-	succeeded := false
-	out, err := os.CreateTemp(filepath.Dir(outputFile), ".cfo-decrypt-*")
-	if err != nil {
-		return fmt.Errorf("create temp output: %w", err)
+	opts := publish.StageOptions{
+		Dest:          outputFile,
+		Force:         force,
+		TempPattern:   ".cfo-decrypt-*",
+		WipeOnFailure: true,
+		StageStdout:   outputFile == "-",
 	}
-	writePath := out.Name()
-	defer func() {
-		out.Close()
-		if !succeeded {
-			_ = publish.WipeAndRemove(writePath)
-		}
-	}()
-
-	dec := cipherforge.NewDecrypter(password)
-	if err := dec.Decrypt(reader, out, func(bytes int64) {
-		sendProgress(ch, bytes)
-	}); err != nil {
-		return err
-	}
-
-	// Flush before the rename so a crash cannot publish a truncated file.
-	if serr := out.Sync(); serr != nil {
-		return serr
-	}
-	succeeded = true
-	// Close before publishing: the rename reads the file back, and Windows
-	// will not rename a file that is still open.
-	out.Close()
-	if rerr := publishOutput(writePath, outputFile, force); rerr != nil {
-		os.Remove(writePath) // ciphertext only
-		return rerr
-	}
-	return nil
+	err = publish.Stage(opts, func(out *os.File) error {
+		return cipherforge.NewDecrypter(password).Decrypt(reader, out, func(bytes int64) {
+			sendProgress(ch, bytes)
+		})
+	})
+	return publish.DescribeExists(err, "output file %q appeared while processing, so it was left untouched and nothing was written")
 }
 
 // sendProgress sends a progress tick. Blocks briefly if the channel is full
