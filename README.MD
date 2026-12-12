@@ -837,7 +837,7 @@ Recommended flags for a reproducible, static release build:
 ```bash
 CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build \
   -trimpath -buildvcs=false \
-  -ldflags "-s -w -X main.Version=9.0.0 -X main.GitCommit=$(git rev-parse --short HEAD 2>/dev/null || echo none)" \
+  -ldflags "-s -w -X main.Version=10.0.0 -X main.GitCommit=$(git rev-parse --short HEAD 2>/dev/null || echo none)" \
   -o cfo-darwin-arm64 ./cmd/cfo/
 ```
 
@@ -851,7 +851,7 @@ Notes:
 - `-mod=vendor` builds against the local `vendor/` tree (create it first with
   `go mod vendor`); omit it to use normal module resolution instead.
 - `-X main.Version` / `-X main.GitCommit` stamp the version and commit into the
-  binary (defaults: `9.0.0` and `none`).
+  binary (defaults: `10.0.0` and `none`).
 - A C toolchain (`build-essential` on Debian/Ubuntu) is only needed for the
   optional `--race` unit-test run. Everything else, including all
   cross-compilation, is pure Go.
