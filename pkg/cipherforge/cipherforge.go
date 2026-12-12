@@ -74,8 +74,8 @@ type Encrypter struct {
 // The secret must be generated random material, not a user-chosen passphrase.
 // File keys are derived with HKDF-SHA256, which performs no key stretching, so
 // a passphrase here would produce a file that falls to offline guessing. Use
-// crypto.GenerateSecret (45 random characters, ~262 bits) or an equivalent
-// CSPRNG source.
+// crypto.GenerateSecret (a 32-byte key, 256 bits) or an equivalent CSPRNG
+// source.
 //
 // Encrypt rejects secrets shorter than crypto.MinSecretLength, but that floor
 // is a guard rail against the most obvious misuse, not an entropy measurement:
@@ -148,11 +148,7 @@ func (e *Encrypter) Encrypt(r io.Reader, w io.Writer, progress func(int64)) erro
 	defer crypto.WipeKey(macKey)
 	defer crypto.WipeKey(commitKey)
 
-	block, err := aes.NewCipher(encKey)
-	if err != nil {
-		return err
-	}
-	aead, err := cipher.NewGCM(block)
+	aead, err := newAEAD(encKey)
 	if err != nil {
 		return err
 	}
@@ -171,7 +167,7 @@ func (e *Encrypter) Encrypt(r io.Reader, w io.Writer, progress func(int64)) erro
 	bufOut := bufio.NewWriterSize(w, format.SegmentSize+aead.Overhead()+8)
 	defer bufOut.Flush() // Flush the buffered writer when done (even on error)
 
-	// Step 4: Write the v7 header.
+	// Step 4: Write the v8 header.
 	if err := writeHeader(bufOut, salt, noncePrefix); err != nil {
 		return err
 	}
@@ -182,34 +178,12 @@ func (e *Encrypter) Encrypt(r io.Reader, w io.Writer, progress func(int64)) erro
 		return err
 	}
 
-	// Step 6: Write the trailer.
-	if err := format.WriteUint64(bufOut, segmentCount); err != nil {
-		return err
-	}
-
-	trailerHMAC := computeTrailerHMAC(macKey, salt, noncePrefix, segmentCount)
-	if _, err := bufOut.Write(trailerHMAC); err != nil {
-		return err
-	}
-
-	// v8: write the key-commitment tag.
-	// HMAC-SHA256(commitKey, "cipherforge-commitment-v3" || fileSalt)
-	// This proves that the file was encrypted with a specific secret,
-	// preventing an attacker from crafting a ciphertext that decrypts
-	// under two different secrets. v8 derives a dedicated commitKey, so the
-	// commitment no longer publishes a MAC under the AEAD key. The tag
-	// requires a full 32-byte HMAC-SHA256 output (no truncation) to maintain
-	// 128-bit collision resistance under Grover's algorithm.
-	keyCommitTag := computeKeyCommitTag(commitKey, salt)
-	if _, err := bufOut.Write(keyCommitTag); err != nil {
-		return err
-	}
-
-	return nil
+	// Step 6: Write the trailer (segment count, HMAC, key commitment).
+	return writeTrailer(bufOut, macKey, commitKey, salt, noncePrefix, segmentCount)
 }
 
 // encryptSegments reads plaintext from r, encrypts it in 1 MiB segments,
-// writeHeader writes the 35-byte v7 .cfo header to w.
+// writeHeader writes the 35-byte v8 .cfo header to w.
 func writeHeader(w io.Writer, salt, noncePrefix []byte) error {
 	if _, err := w.Write([]byte(format.Magic)); err != nil {
 		return err
@@ -227,6 +201,118 @@ func writeHeader(w io.Writer, salt, noncePrefix []byte) error {
 		return err
 	}
 	return nil
+}
+
+// newAEAD builds AES-256-GCM from a derived 32-byte encryption key.
+func newAEAD(encKey []byte) (cipher.AEAD, error) {
+	block, err := aes.NewCipher(encKey)
+	if err != nil {
+		return nil, err
+	}
+	return cipher.NewGCM(block)
+}
+
+// readHeader reads and validates the v8 header, leaving r positioned at the
+// first payload segment.
+func readHeader(r io.Reader) (salt, noncePrefix []byte, err error) {
+	magic := make([]byte, format.MagicSize)
+	if _, err := io.ReadFull(r, magic); err != nil {
+		return nil, nil, fmt.Errorf("%w: cannot read magic: %v", ErrInvalidFormat, err)
+	}
+	if string(magic) != format.Magic {
+		return nil, nil, fmt.Errorf("%w: not a .cfo file", ErrInvalidFormat)
+	}
+
+	version, err := format.ReadUint32(r)
+	if err != nil {
+		return nil, nil, fmt.Errorf("%w: cannot read version: %v", ErrInvalidFormat, err)
+	}
+	if version != format.FileVersion {
+		return nil, nil, fmt.Errorf("%w: unsupported file version %d (v%d required)", ErrInvalidFormat, version, format.FileVersion)
+	}
+
+	suite := make([]byte, format.SuiteSize)
+	if _, err := io.ReadFull(r, suite); err != nil {
+		return nil, nil, fmt.Errorf("%w: cannot read suite: %v", ErrInvalidFormat, err)
+	}
+	if suite[0] != format.AESGCM256Suite {
+		return nil, nil, fmt.Errorf("%w: unsupported encryption suite %d", ErrInvalidFormat, suite[0])
+	}
+
+	flags := make([]byte, format.FlagsSize)
+	if _, err := io.ReadFull(r, flags); err != nil {
+		return nil, nil, fmt.Errorf("%w: cannot read flags: %v", ErrInvalidFormat, err)
+	}
+	if flags[0] != 0 {
+		return nil, nil, fmt.Errorf("%w: unsupported format flags 0x%02x", ErrInvalidFormat, flags[0])
+	}
+
+	salt = make([]byte, format.SaltSize)
+	if _, err := io.ReadFull(r, salt); err != nil {
+		return nil, nil, fmt.Errorf("%w: cannot read salt: %v", ErrInvalidFormat, err)
+	}
+
+	noncePrefix = make([]byte, format.NoncePrefixSize)
+	if _, err := io.ReadFull(r, noncePrefix); err != nil {
+		return nil, nil, fmt.Errorf("%w: cannot read nonce prefix: %v", ErrInvalidFormat, err)
+	}
+	return salt, noncePrefix, nil
+}
+
+// fileTrailer is the parsed v8 trailer.
+type fileTrailer struct {
+	segmentCount uint64
+	offset       int64 // start of the trailer, i.e. the end of the payload
+	hmac         []byte
+	keyCommit    []byte
+}
+
+// readTrailer seeks to and parses the fixed-size trailer at the end of r.
+func readTrailer(r io.ReadSeeker) (fileTrailer, error) {
+	fileSize, err := r.Seek(0, io.SeekEnd)
+	if err != nil {
+		return fileTrailer{}, err
+	}
+	if fileSize < int64(format.TrailerSize) {
+		return fileTrailer{}, fmt.Errorf("%w: file too small to be a .cfo file", ErrInvalidFormat)
+	}
+	if _, err := r.Seek(fileSize-int64(format.TrailerSize), io.SeekStart); err != nil {
+		return fileTrailer{}, err
+	}
+	trailerOffset := fileSize - int64(format.TrailerSize)
+
+	buf := make([]byte, format.TrailerSize)
+	if _, err := io.ReadFull(r, buf); err != nil {
+		return fileTrailer{}, fmt.Errorf("%w: cannot read trailer: %v", ErrInvalidFormat, err)
+	}
+
+	trailer := fileTrailer{
+		segmentCount: binary.BigEndian.Uint64(buf[:8]),
+		offset:       trailerOffset,
+		hmac:         buf[8:40],
+		keyCommit:    buf[40:72],
+	}
+	// Reject an impossible segment count before allocating or looping. The
+	// value is not authenticated yet, but a rejection based on it cannot admit
+	// a file: a legitimate encoder cannot exceed format.MaxSegments, because
+	// AES-GCM allows at most 2^32 invocations under one key.
+	if trailer.segmentCount > format.MaxSegments {
+		return fileTrailer{}, fmt.Errorf("%w: corrupt trailer: segment count %d exceeds limit", ErrInvalidFormat, trailer.segmentCount)
+	}
+	return trailer, nil
+}
+
+// writeTrailer appends the v8 trailer: segment count, trailer HMAC and
+// key-commitment tag.
+func writeTrailer(w io.Writer, macKey, commitKey, salt, noncePrefix []byte, segmentCount uint64) error {
+	if err := format.WriteUint64(w, segmentCount); err != nil {
+		return err
+	}
+	if _, err := w.Write(computeTrailerHMAC(macKey, salt, noncePrefix, segmentCount)); err != nil {
+		return err
+	}
+	_, err := w.Write(computeKeyCommitTag(commitKey, salt))
+	return err
 }
 
 // encryptSegments reads plaintext from r, encrypts it in 1 MiB segments,
@@ -299,19 +385,16 @@ func NewDecrypter(password []byte) *Decrypter {
 //   - w: io.Writer — the plaintext destination.
 //   - progress: func(int64) — optional progress callback (plaintext bytes).
 //
-// Only v7 AES-GCM files are accepted. The v7 trailer carries a suite
-// identifier and a 32-byte key-commitment tag after the HMAC.
+// Only v8 AES-GCM files are accepted. The v8 trailer carries the segment
+// count, a 32-byte trailer HMAC and a 32-byte key-commitment tag.
 //
 // Verification order:
-//  1. Read and validate magic signature (9 bytes)
-//  2. Read and validate format version and encryption suite
-//  3. Read salt and nonce prefix from the header
-//  4. Derive encKey and macKey from the generated secret and the file salt
-//  5. Seek to the trailer, read segment count + HMAC + key-commitment tag
-//  6. Compute the expected HMAC and compare it in constant time
-//  7. Compute the expected key commitment and compare it in constant time
-//  8. If any check fails: return error — no plaintext written
-//  9. Seek back to payload start and decrypt segments
+//  1. Read and validate the header (magic, version, suite, flags, salt,
+//     nonce prefix)
+//  2. Derive encKey, macKey and commitKey from the secret and file salt
+//  3. Seek to and parse the trailer; reject an impossible segment count
+//  4. Verify the trailer HMAC and key-commitment tag in constant time
+//  5. Seek back to the payload start and decrypt segments
 //
 // The trailer is verified BEFORE any plaintext is produced, so a wrong secret,
 // a tampered header, or a truncated file is rejected up front rather than after
@@ -324,49 +407,9 @@ func NewDecrypter(password []byte) *Decrypter {
 // consumer (for example stdout) must therefore stage it and release it only
 // after Decrypt returns nil.
 func (d *Decrypter) Decrypt(r io.ReadSeeker, w io.Writer, progress func(int64)) error {
-	// Step 1: Validate magic signature.
-	// This is a cheap check before any key derivation or payload I/O: a file
-	// that is not a .cfo file should be rejected without touching the trailer.
-	magic := make([]byte, format.MagicSize)
-	if _, err := io.ReadFull(r, magic); err != nil {
-		return fmt.Errorf("%w: cannot read magic: %v", ErrInvalidFormat, err)
-	}
-	if string(magic) != format.Magic {
-		return fmt.Errorf("%w: not a .cfo file", ErrInvalidFormat)
-	}
-
-	// Step 2: Read and validate version and suite.
-	version, err := format.ReadUint32(r)
+	salt, noncePrefix, err := readHeader(r)
 	if err != nil {
-		return fmt.Errorf("%w: cannot read version: %v", ErrInvalidFormat, err)
-	}
-	if version != format.FileVersion {
-		return fmt.Errorf("%w: unsupported file version %d (v%d required)", ErrInvalidFormat, version, format.FileVersion)
-	}
-	suite := make([]byte, format.SuiteSize)
-	if _, err := io.ReadFull(r, suite); err != nil {
-		return fmt.Errorf("%w: cannot read suite: %v", ErrInvalidFormat, err)
-	}
-	if suite[0] != format.AESGCM256Suite {
-		return fmt.Errorf("%w: unsupported encryption suite %d", ErrInvalidFormat, suite[0])
-	}
-	flags := make([]byte, format.FlagsSize)
-	if _, err := io.ReadFull(r, flags); err != nil {
-		return fmt.Errorf("%w: cannot read flags: %v", ErrInvalidFormat, err)
-	}
-	if flags[0] != 0 {
-		return fmt.Errorf("%w: unsupported format flags 0x%02x", ErrInvalidFormat, flags[0])
-	}
-
-	// Step 3: Read the remaining header fields.
-	salt := make([]byte, format.SaltSize)
-	if _, err := io.ReadFull(r, salt); err != nil {
-		return fmt.Errorf("%w: cannot read salt: %v", ErrInvalidFormat, err)
-	}
-
-	noncePrefix := make([]byte, format.NoncePrefixSize)
-	if _, err := io.ReadFull(r, noncePrefix); err != nil {
-		return fmt.Errorf("%w: cannot read nonce prefix: %v", ErrInvalidFormat, err)
+		return err
 	}
 
 	// Step 4: Derive file-specific encryption and MAC keys directly from the
@@ -376,67 +419,24 @@ func (d *Decrypter) Decrypt(r io.ReadSeeker, w io.Writer, progress func(int64)) 
 	defer crypto.WipeKey(macKey)
 	defer crypto.WipeKey(commitKey)
 
-	block, err := aes.NewCipher(encKey)
-	if err != nil {
-		return err
-	}
-	aead, err := cipher.NewGCM(block)
+	aead, err := newAEAD(encKey)
 	if err != nil {
 		return err
 	}
 
-	// Step 6: Seek to the trailer and verify the file-level HMAC and
-	// key-commitment tag.
-	//
-	// Go's io.ReadSeeker supports:
-	//   - Seek(offset, whence): like Java's RandomAccessFile.seek()
-	//     whence constants: io.SeekStart (0), io.SeekCurrent (1), io.SeekEnd (2)
-	fileSize, err := r.Seek(0, io.SeekEnd) // Seek to end to get file size
+	// Step 5: Authenticate the file-level trailer before touching the payload.
+	trailer, err := readTrailer(r)
 	if err != nil {
 		return err
 	}
-	if fileSize < int64(format.TrailerSize) {
-		return fmt.Errorf("%w: file too small to be a .cfo file", ErrInvalidFormat)
-	}
-
-	// Seek to trailer start: file_size - 72 bytes
-	trailerOffset := fileSize - int64(format.TrailerSize)
-	if _, err := r.Seek(trailerOffset, io.SeekStart); err != nil {
-		return err
-	}
-
-	// Read the 72-byte v8 trailer: [segmentCount: 8] [HMAC: 32] [keyCommit: 32]
-	trailerBuf := make([]byte, format.TrailerSize)
-	if _, err := io.ReadFull(r, trailerBuf); err != nil {
-		return fmt.Errorf("%w: cannot read trailer: %v", ErrInvalidFormat, err)
-	}
-
-	// Parse trailer fields.
-	segmentCount := binary.BigEndian.Uint64(trailerBuf[:8])
-	storedHMAC := trailerBuf[8:40]
-	storedKeyCommit := trailerBuf[40:72]
-
-	// Reject an impossible segment count before allocating or looping. The
-	// value is not authenticated yet, but a rejection based on it cannot admit
-	// a file: a legitimate encoder cannot exceed format.MaxSegments, because
-	// AES-GCM allows at most 2^32 invocations under one key.
-	if segmentCount > format.MaxSegments {
-		return fmt.Errorf("%w: corrupt trailer: segment count %d exceeds limit", ErrInvalidFormat, segmentCount)
-	}
-
-	// Compute the expected HMAC and compare in constant time.
-	expectedHMAC := computeTrailerHMAC(macKey, salt, noncePrefix, segmentCount)
-	if !hmac.Equal(storedHMAC, expectedHMAC) {
+	if !hmac.Equal(trailer.hmac, computeTrailerHMAC(macKey, salt, noncePrefix, trailer.segmentCount)) {
 		return ErrAuthenticationFailed
 	}
-
-	// Verify the key-commitment tag.
-	expectedKeyCommit := computeKeyCommitTag(commitKey, salt)
-	if !hmac.Equal(storedKeyCommit, expectedKeyCommit) {
+	if !hmac.Equal(trailer.keyCommit, computeKeyCommitTag(commitKey, salt)) {
 		return ErrKeyCommitmentFailed
 	}
 
-	// Step 7: Seek back to payload start and decrypt segments.
+	// Step 6: Seek back to payload start and decrypt segments.
 	payloadOffset := format.HeaderSize
 	if _, err := r.Seek(int64(payloadOffset), io.SeekStart); err != nil {
 		return err
@@ -444,7 +444,7 @@ func (d *Decrypter) Decrypt(r io.ReadSeeker, w io.Writer, progress func(int64)) 
 
 	// Limit the payload reader to the authenticated trailer boundary. This
 	// rejects extra payload bytes and segment counts that stop early.
-	payloadLen := trailerOffset - int64(format.HeaderSize)
+	payloadLen := trailer.offset - int64(format.HeaderSize)
 	if payloadLen < 0 {
 		return fmt.Errorf("%w: file too small to be a .cfo file", ErrInvalidFormat)
 	}
@@ -464,9 +464,7 @@ func (d *Decrypter) Decrypt(r io.ReadSeeker, w io.Writer, progress func(int64)) 
 	aad := make([]byte, format.AADSize)
 
 	// Decrypt segments sequentially.
-	// `for i := uint64(0); i < segmentCount; i++` — standard for loop.
-	// Go's for is the only looping construct; there's no `while` keyword.
-	for i := uint64(0); i < segmentCount; i++ {
+	for i := uint64(0); i < trailer.segmentCount; i++ {
 		// Read segment length prefix (8 bytes, big-endian).
 		segmentLen, err := format.ReadUint64(bufIn)
 		if err != nil {
