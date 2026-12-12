@@ -52,7 +52,7 @@ import (
 // If not set, they default to "dev" and "none" respectively.
 // This is Go's equivalent of Maven's resource filtering or Gradle's
 // processResources to inject build metadata.
-var Version = "10.0.0"
+var Version = "11.0.0"
 var GitCommit = "none"
 
 // Exit codes. Scripts need to tell "wrong secret" from "damaged file" without

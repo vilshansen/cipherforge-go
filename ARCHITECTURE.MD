@@ -305,7 +305,7 @@ The tool, in order:
 The version and git commit are injected via linker flags:
 
 ```
-go build -ldflags "-X main.Version=10.0.0 -X main.GitCommit=abc1234"
+go build -ldflags "-X main.Version=11.0.0 -X main.GitCommit=abc1234"
 ```
 
 ## Design Decisions

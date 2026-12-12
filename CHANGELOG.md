@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v11.0.0 (2026-12-12)
 
 ### Breaking
 
