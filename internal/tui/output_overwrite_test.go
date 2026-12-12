@@ -9,6 +9,9 @@ import (
 	"github.com/vilshansen/cipherforge-go/pkg/cipherforge"
 )
 
+// testKey is the fixed 32-byte key used by the file-level tests.
+const testKey = "0123456789abcdef0123456789abcdef"
+
 // writeEncryptedFile encrypts plaintext into a real .cfo file at outputPath.
 func writeEncryptedFile(t *testing.T, outputPath, plaintext, secret string) {
 	t.Helper()
@@ -113,7 +116,7 @@ func TestRunEncryptRefusesToReplaceFileThatAppeared(t *testing.T) {
 	}
 
 	ch := make(chan progressTickMsg, 256)
-	err := runEncrypt(input, output, []byte(repairableSecret), false, false, ch)
+	err := runEncrypt(input, output, []byte(testKey), false, false, ch)
 	if err == nil {
 		t.Fatal("runEncrypt replaced an existing output file without consent")
 	}
@@ -137,13 +140,13 @@ func TestRunDecryptRefusesToReplaceFileThatAppeared(t *testing.T) {
 	output := filepath.Join(dir, "archive.txt")
 	const occupied = "a different file that appeared meanwhile"
 
-	writeEncryptedFile(t, cipherPath, "the original plaintext", repairableSecret)
+	writeEncryptedFile(t, cipherPath, "the original plaintext", testKey)
 	if err := os.WriteFile(output, []byte(occupied), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
 	ch := make(chan progressTickMsg, 256)
-	if _, err := runDecrypt(cipherPath, output, []byte(repairableSecret), false, false, ch); err == nil {
+	if err := runDecrypt(cipherPath, output, []byte(testKey), false, false, ch); err == nil {
 		t.Fatal("runDecrypt replaced an existing output file without consent")
 	}
 	if got, _ := os.ReadFile(output); string(got) != occupied {
@@ -159,42 +162,17 @@ func TestRunDecryptForceReplacesExistingFile(t *testing.T) {
 	cipherPath := filepath.Join(dir, "archive.txt.cfo")
 	output := filepath.Join(dir, "archive.txt")
 
-	writeEncryptedFile(t, cipherPath, "the original plaintext", repairableSecret)
+	writeEncryptedFile(t, cipherPath, "the original plaintext", testKey)
 	if err := os.WriteFile(output, []byte("will be replaced"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
 	ch := make(chan progressTickMsg, 256)
-	if _, err := runDecrypt(cipherPath, output, []byte(repairableSecret), false, true, ch); err != nil {
+	if err := runDecrypt(cipherPath, output, []byte(testKey), false, true, ch); err != nil {
 		t.Fatalf("runDecrypt with consent = %v, want success", err)
 	}
 	if got, _ := os.ReadFile(output); string(got) != "the original plaintext" {
 		t.Errorf("output = %q, want the decrypted plaintext", got)
-	}
-	assertNoStagingFiles(t, dir)
-}
-
-// TestRunDecryptRepairsAndPublishes guards the timing of the CF-2026-06 fix: the
-// repaired secret must be zeroed after the retry decryption, not before it. If
-// the wipe happened too early the Decrypter would derive keys from zero bytes
-// and this test would fail with an authentication error.
-func TestRunDecryptRepairsAndPublishes(t *testing.T) {
-	dir := t.TempDir()
-	cipherPath := filepath.Join(dir, "archive.txt.cfo")
-	output := filepath.Join(dir, "archive.txt")
-
-	writeEncryptedFile(t, cipherPath, "recovered plaintext", repairableSecret)
-
-	ch := make(chan progressTickMsg, 256)
-	corrected, err := runDecrypt(cipherPath, output, []byte(oneEditAway()), false, false, ch)
-	if err != nil {
-		t.Fatalf("runDecrypt with a one-edit secret = %v, want success", err)
-	}
-	if corrected != repairableSecret {
-		t.Errorf("corrected secret = %q, want %q", corrected, repairableSecret)
-	}
-	if got, _ := os.ReadFile(output); string(got) != "recovered plaintext" {
-		t.Errorf("output = %q, want the recovered plaintext", got)
 	}
 	assertNoStagingFiles(t, dir)
 }

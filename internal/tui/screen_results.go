@@ -61,10 +61,6 @@ type ResultsModel struct {
 	scroll           int // line offset for the scrollable text view
 	width            int
 	height           int
-
-	// correctedSecret is set when decryption succeeded only after a single-edit
-	// correction recovered the intended secret.
-	correctedSecret string
 }
 
 func buildResults(operation, inputFile, outputFile string, err error, genPassword, outputText string, textMode bool) ResultsModel {
@@ -269,22 +265,6 @@ func (m ResultsModel) View() string {
 		b.WriteString("\n")
 	}
 
-	if m.success && m.correctedSecret != "" {
-		b.WriteString("\n")
-		b.WriteString(pwdLabelStyle.Render("Your secret was mistyped. The corrected secret for this file is:"))
-		b.WriteString("\n\n")
-		b.WriteString(pwdBoxStyle.Render(m.correctedSecret))
-		b.WriteString("\n\n")
-		if m.copiedPwd {
-			b.WriteString(copiedStyle.Render("✓ Corrected secret copied to clipboard"))
-		} else if m.clipboardCleared {
-			b.WriteString(hintIndent.Render("Clipboard cleared automatically after 30 seconds"))
-		} else {
-			b.WriteString(hintIndent.Render("Press c to copy the corrected secret (cleared automatically)"))
-		}
-		b.WriteString("\n")
-	}
-
 	if m.success && m.genPassword != "" {
 		b.WriteString("\n")
 		b.WriteString(pwdLabelStyle.Render("Generated secret (save it; a lost secret cannot be recovered):"))
@@ -326,9 +306,6 @@ func (m Model) updateResults(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case "c":
 		secret := m.results.genPassword
-		if m.results.correctedSecret != "" {
-			secret = m.results.correctedSecret
-		}
 		if secret != "" {
 			if err := clipboardWrite(secret); err != nil {
 				return m, nil

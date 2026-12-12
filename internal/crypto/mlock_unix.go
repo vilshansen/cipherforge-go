@@ -41,10 +41,10 @@ func MlockBytes(b []byte) {
 // reason MlockBytes ignores its error: this is defense in depth, not a
 // security boundary.
 //
-// Without this, every key derived during a process's lifetime (including each
-// candidate tested by RepairSecret) leaves its page pinned. On Linux the
-// default RLIMIT_MEMLOCK is small enough that the locks are often never taken
-// in the first place; the unlock is harmless in that case.
+// Without this, every derived key leaves its page pinned for the lifetime of
+// the process. On Linux the default RLIMIT_MEMLOCK is small enough that the
+// locks are often never taken in the first place; the unlock is harmless in
+// that case.
 func MunlockBytes(b []byte) {
 	if len(b) == 0 {
 		return

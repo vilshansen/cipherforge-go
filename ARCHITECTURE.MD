@@ -22,11 +22,9 @@ cipherforge-go/
 │   └── params.go        #   CLI flag parsing
 ├── pkg/cipherforge/     # Public API: Encrypter and Decrypter engines
 │   ├── cipherforge.go   #   high-level streaming encrypt/decrypt
-│   ├── repair.go        #   RepairSecret: bounded single-edit secret correction
 │   ├── cipherforge_test.go
 │   ├── crafted_test.go  #   crafted-file rejection matrix
-│   ├── fuzz_test.go     #   FuzzDecrypt / FuzzRepairSecret
-│   └── repair_test.go
+│   └── fuzz_test.go     #   FuzzDecrypt
 ├── internal/
 │   ├── crypto/          # Cryptographic primitives (no file-format awareness)
 │   │   ├── crypto.go    #   HKDF, secret generation, key wiping (WipeKey)
@@ -155,15 +153,11 @@ pkg/cipherforge.Decrypter.Decrypt(reader, writer)
           └── AEAD.Open(ciphertext, nonce, aad) → plaintext
 ```
 
-If decryption fails with an authentication or key-commitment error, the CLI and
-the TUI invoke `RepairSecret` with the supplied secret. `RepairSecret` reads the
-v8 header salt and the trailer's key-commitment tag, generates the supported
-single-edit variants of the secret (substitution, adjacent transposition,
-deletion, insertion), and tests each candidate by deriving `commitKey` with HKDF
-and recomputing the commitment HMAC. No payload decryption is involved, so the
-search is fast and produces no plaintext. When a variant matches, the caller
-retries `Decrypt` with it: the CLI reports the corrected secret on stderr and
-the TUI shows it on the results screen.
+If decryption fails with an authentication or key-commitment error, the operation
+fails: the CLI exits with code 2 and produces no output, and the terminal UI
+returns to the secret screen. There is no attempt to find a nearby secret that
+would authenticate the file. The key-commitment tag proves that the supplied
+secret is wrong; it cannot recover the right one.
 
 ## Cryptographic Design
 

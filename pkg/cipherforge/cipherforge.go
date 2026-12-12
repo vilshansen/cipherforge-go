@@ -609,6 +609,13 @@ var ErrWeakSecret = fmt.Errorf("secret is shorter than %d bytes: file keys are d
 // exploit the lack of key commitment.
 var ErrKeyCommitmentFailed = fmt.Errorf("key commitment verification failed")
 
+// IsSecretError reports whether err means the supplied secret did not derive the
+// file's keys, as opposed to the file itself being invalid or damaged. It is the
+// classification behind exit code 2.
+func IsSecretError(err error) bool {
+	return errors.Is(err, ErrAuthenticationFailed) || errors.Is(err, ErrKeyCommitmentFailed)
+}
+
 // computeTrailerHMAC computes the HMAC-SHA256 authentication tag for the
 // .cfo file trailer.
 func computeTrailerHMAC(macKey, salt, noncePrefix []byte, segmentCount uint64) []byte {

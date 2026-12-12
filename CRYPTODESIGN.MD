@@ -130,11 +130,10 @@ The trailer closes gaps that per-segment AEAD cannot close by itself: file
 truncation at a segment boundary, segment appending, and header substitution.
 Both tags are compared with constant-time comparison.
 
-The key commitment also permits bounded correction of a mistyped secret. Given
-the public file salt and the commitment tag, Cipherforge can test supported
-single-edit variants of a supplied secret without processing the ciphertext
-payload. A candidate is accepted only when its derived `commitKey` reproduces the
-256-bit commitment.
+The key commitment also makes a wrong secret fail cleanly: a supplied secret that
+does not derive the file's `commitKey` cannot produce the 256-bit commitment, so
+the file is rejected before any payload is processed. It proves the secret is
+wrong; it does not recover the right one, and Cipherforge does not attempt to.
 
 ## Verification Order
 
@@ -160,9 +159,8 @@ Derived keys are byte slices, locked when supported by the operating system, and
 explicitly zeroed and unlocked after use. Go's garbage collector can retain
 historical copies of heap data; zeroing and memory locking are best-effort
 protections, not a guarantee against every memory-residency attack. Page locks
-are released when keys are wiped, so a long-running process (or a
-`RepairSecret` search testing thousands of candidate secrets) does not
-accumulate pinned pages.
+are released when keys are wiped, so a long-running process does not accumulate
+pinned pages.
 
 Two secret copies sit outside that discipline by design. A secret rendered on
 the terminal UI's results screen is held as a Go string, because the Bubble Tea
@@ -197,10 +195,9 @@ neither is a defect in the implementation:
   same secret decrypts normally, so an attacker with write access can present a
   previous version of a document.
 
-Cipherforge does not provide arbitrary secret recovery. The `RepairSecret`
-facility searches only the bounded set of secrets differing from the supplied
-value by one supported substitution, adjacent transposition, deletion, or
-insertion. A completely lost secret cannot be recovered.
+Cipherforge does not provide secret recovery or correction. A secret that does
+not authenticate the file is wrong, and the operation fails. A completely lost
+secret cannot be recovered.
 
 ## Compatibility
 

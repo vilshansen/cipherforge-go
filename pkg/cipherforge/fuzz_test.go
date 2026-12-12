@@ -28,21 +28,3 @@ func FuzzDecrypt(f *testing.F) {
 		_ = NewDecrypter(secret).Decrypt(bytes.NewReader(data), &out, nil)
 	})
 }
-
-// FuzzRepairSecret drives the secret-repair search. It reads a header and a
-// trailer and then hashes candidates, so arbitrary input must be handled
-// without panics or excessive work.
-func FuzzRepairSecret(f *testing.F) {
-	secret := []byte("cipherforge-fuzz-secret-0123456789")
-
-	var valid bytes.Buffer
-	if err := NewEncrypter(secret).Encrypt(bytes.NewReader([]byte("fuzz seed")), &valid, nil); err != nil {
-		f.Fatalf("building seed: %v", err)
-	}
-	f.Add(valid.Bytes())
-	f.Add([]byte{})
-
-	f.Fuzz(func(t *testing.T, data []byte) {
-		_, _ = RepairSecret(bytes.NewReader(data), secret)
-	})
-}

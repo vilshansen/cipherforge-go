@@ -52,10 +52,6 @@ type progressTickMsg struct {
 	done   bool
 	err    error
 	result string // text output for text mode operations
-
-	// correctedSecret is set when decryption succeeded only after RepairSecret
-	// found a nearby secret that authenticates the file.
-	correctedSecret string
 }
 
 // Model is the top-level Bubble Tea model. It holds the current screen
@@ -326,8 +322,6 @@ func (m Model) handleProgressTick(msg progressTickMsg) (tea.Model, tea.Cmd) {
 		}
 		m.results = buildResults(m.operation, m.inputFile, m.outputFile, nil, m.genPassword, m.outputText, m.textMode)
 		m.results.SetSize(m.width, m.height)
-		// RepairSecret returns the raw key; show and copy its encoded form.
-		m.results.correctedSecret = crypto.EncodeSecret([]byte(msg.correctedSecret))
 		m.screen = ScreenResults
 		return m, nil
 	}

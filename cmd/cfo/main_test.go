@@ -595,108 +595,19 @@ func decryptToStdout(t *testing.T, cipherPath string, secret []byte) ([]byte, er
 	return <-done, decryptErr
 }
 
-// TestDecryptFileRepairsSingleCharacterSecretTypo verifies that a mistyped
-// secret is corrected automatically: the file's key-commitment tag lets the CLI
-// find the intended secret rather than failing the decryption.
-func TestDecryptFileRepairsSingleCharacterSecretTypo(t *testing.T) {
-	secret := []byte("7QK29XZ4RT6HN3VW8BDF5GJ2MNPQRSTUVWXYZ345678MNPQRSTUV")
-	plaintext := []byte("recover this")
-
-	cipherPath := encryptForTest(t, plaintext, secret)
-
-	// One character wrong: the final "k" typed as "q".
-	typo := []byte("7QK29XZ4RT6HN3VW8BDF5GJ2MNPQRSTUVWXYZ345678MNPQRSTUH")
-	outPath := filepath.Join(t.TempDir(), "recovered.bin")
-
-	var decryptErr error
-	stderrBytes := captureStderr(t, func() {
-		decryptErr = decryptFile(cipherPath, outPath, typo, false, false, false)
-	})
-
-	if decryptErr != nil {
-		t.Fatalf("decryptFile with a one-character typo = %v, want success", decryptErr)
-	}
-	if !bytes.Contains(stderrBytes, []byte("corrected secret")) {
-		t.Errorf("expected a correction notice on stderr, got %q", stderrBytes)
-	}
-	// The warning must be a single line naming the corrected secret: shells that
-	// turn native stderr into error records will wrap long lines, so assert the
-	// exact text here where the capture is byte-accurate.
-	wantWarning := "cfo: warning: The supplied secret did not authenticate " +
-		filepath.Base(cipherPath) + ", but a single-edit correction does. Update your stored copy."
-	if !bytes.Contains(stderrBytes, []byte(wantWarning)) {
-		t.Errorf("stderr missing the correction warning\n want: %q\n got:  %q", wantWarning, stderrBytes)
-	}
-	if !bytes.Contains(stderrBytes, []byte(crypto.EncodeSecret(secret))) {
-		t.Errorf("expected the corrected secret (encoded form) on stderr, got %q", stderrBytes)
-	}
-
-	got, err := os.ReadFile(outPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Equal(got, plaintext) {
-		t.Errorf("decrypted %q, want %q", got, plaintext)
-	}
-}
-
-// TestDecryptFileQuietSuppressesCorrectedSecret covers -q: the correction still
-// happens and the plaintext is still produced, but nothing secret reaches
-// stderr — which is routinely captured into logs and CI transcripts.
-func TestDecryptFileQuietSuppressesCorrectedSecret(t *testing.T) {
-	secret := []byte("7QK29XZ4RT6HN3VW8BDF5GJ2MNPQRSTUVWXYZ345678MNPQRSTUV")
-	plaintext := []byte("quiet correction")
-	cipherPath := encryptForTest(t, plaintext, secret)
-
-	// One character wrong: the final "k" typed as "q".
-	typo := []byte("7QK29XZ4RT6HN3VW8BDF5GJ2MNPQRSTUVWXYZ345678MNPQRSTUH")
-	outPath := filepath.Join(t.TempDir(), "quiet.bin")
-
-	var decryptErr error
-	stderrBytes := captureStderr(t, func() {
-		decryptErr = decryptFile(cipherPath, outPath, typo, true /* quiet */, false, false)
-	})
-
-	if decryptErr != nil {
-		t.Fatalf("quiet decryption with a one-character typo = %v, want success", decryptErr)
-	}
-	if bytes.Contains(stderrBytes, secret) {
-		t.Errorf("quiet mode leaked the corrected secret on stderr: %q", stderrBytes)
-	}
-	if bytes.Contains(stderrBytes, []byte("corrected secret")) {
-		t.Errorf("quiet mode printed a correction notice: %q", stderrBytes)
-	}
-
-	got, err := os.ReadFile(outPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Equal(got, plaintext) {
-		t.Errorf("decrypted %q, want %q", got, plaintext)
-	}
-}
-
-// TestDecryptFileLeavesAnUnrecoverableSecretAlone guards the other side: when no
-// nearby variant authenticates, the original failure is reported and no output
-// file is produced.
-func TestDecryptFileLeavesAnUnrecoverableSecretAlone(t *testing.T) {
+// TestDecryptFileRejectsWrongSecret verifies that a secret which does not
+// authenticate the file is reported as an error and produces no output.
+func TestDecryptFileRejectsWrongSecret(t *testing.T) {
 	secret := []byte("7QK29XZ4RT6HN3VW8BDF5GJ2MNPQRSTUVWXYZ345678MNPQRSTUV")
 	cipherPath := encryptForTest(t, []byte("payload"), secret)
 
 	wrong := []byte("Zq7vT-bN2wX-9kPmR-4sJhL-cF6yD-gK8uE-aW3nZ-xV5tB-mQ2rS")
 	outPath := filepath.Join(t.TempDir(), "should-not-exist.bin")
 
-	var decryptErr error
-	stderrBytes := captureStderr(t, func() {
-		decryptErr = decryptFile(cipherPath, outPath, wrong, false, false, false)
-	})
-
-	if decryptErr == nil {
+	if err := decryptFile(cipherPath, outPath, wrong, false, false, false); err == nil {
 		t.Fatal("expected decryption with an unrelated secret to fail")
 	}
-	if bytes.Contains(stderrBytes, []byte("corrected secret")) {
-		t.Errorf("no correction should be reported, got %q", stderrBytes)
-	}
+
 	if _, err := os.Stat(outPath); !os.IsNotExist(err) {
 		t.Errorf("failed decryption must not create the output file (stat err = %v)", err)
 	}

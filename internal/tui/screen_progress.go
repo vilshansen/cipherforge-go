@@ -15,7 +15,6 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/vilshansen/cipherforge-go/internal/armor"
-	"github.com/vilshansen/cipherforge-go/internal/crypto"
 	"github.com/vilshansen/cipherforge-go/internal/publish"
 	"github.com/vilshansen/cipherforge-go/pkg/cipherforge"
 )
@@ -114,28 +113,25 @@ func runOperation(m Model, ch chan<- progressTickMsg) {
 
 	var err error
 	if m.textMode {
-		var result, corrected string
+		var result string
 		if m.operation == "encrypt" {
 			result, err = runTextEncrypt(m.inputText, m.password, ch)
 		} else {
-			result, corrected, err = runTextDecrypt(m.inputText, m.password, ch)
+			result, err = runTextDecrypt(m.inputText, m.password, ch)
 		}
 		if err != nil {
 			ch <- progressTickMsg{err: err}
 		} else {
-			ch <- progressTickMsg{done: true, result: result, correctedSecret: corrected}
+			ch <- progressTickMsg{done: true, result: result}
 		}
 		return
 	}
 	if m.operation == "encrypt" {
 		err = runEncrypt(m.inputFile, m.outputFile, m.password, m.base64, m.forceOverwrite, ch)
 	} else {
-		var corrected string
-		corrected, err = runDecrypt(m.inputFile, m.outputFile, m.password, m.base64, m.forceOverwrite, ch)
+		err = runDecrypt(m.inputFile, m.outputFile, m.password, m.base64, m.forceOverwrite, ch)
 		if err == nil {
-			// Report a correction so the results screen can show it. A plain
-			// success without a correction is signalled by closing the channel.
-			ch <- progressTickMsg{done: true, correctedSecret: corrected}
+			ch <- progressTickMsg{done: true}
 			return
 		}
 	}
@@ -202,10 +198,10 @@ func runEncrypt(inputFile, outputFile string, password []byte, base64, force boo
 	return err
 }
 
-func runDecrypt(inputFile, outputFile string, password []byte, base64, force bool, ch chan<- progressTickMsg) (string, error) {
+func runDecrypt(inputFile, outputFile string, password []byte, base64, force bool, ch chan<- progressTickMsg) error {
 	in, err := os.Open(inputFile)
 	if err != nil {
-		return "", fmt.Errorf("open input: %w", err)
+		return fmt.Errorf("open input: %w", err)
 	}
 
 	var reader io.ReadSeeker = in
@@ -213,7 +209,7 @@ func runDecrypt(inputFile, outputFile string, password []byte, base64, force boo
 		decoded, err := armor.DecodeReader(in)
 		in.Close() // done with file; the decoded bytes are in memory
 		if err != nil {
-			return "", fmt.Errorf("decode base64: %w", err)
+			return fmt.Errorf("decode base64: %w", err)
 		}
 		reader = bytes.NewReader(decoded)
 	} else {
@@ -227,7 +223,7 @@ func runDecrypt(inputFile, outputFile string, password []byte, base64, force boo
 	succeeded := false
 	out, err := os.CreateTemp(filepath.Dir(outputFile), ".cfo-decrypt-*")
 	if err != nil {
-		return "", fmt.Errorf("create temp output: %w", err)
+		return fmt.Errorf("create temp output: %w", err)
 	}
 	writePath := out.Name()
 	defer func() {
@@ -238,55 +234,25 @@ func runDecrypt(inputFile, outputFile string, password []byte, base64, force boo
 	}()
 
 	dec := cipherforge.NewDecrypter(password)
-	err = dec.Decrypt(reader, out, func(bytes int64) {
+	if err := dec.Decrypt(reader, out, func(bytes int64) {
 		sendProgress(ch, bytes)
-	})
-
-	// A mistyped secret is the most likely cause of an authentication failure,
-	// and the trailer's key-commitment tag lets us test nearby variants without
-	// reading the payload. See pkg/cipherforge/repair.go.
-	corrected := ""
-	if err != nil && cipherforge.IsSecretError(err) {
-		if repaired, rerr := cipherforge.RepairSecret(reader, password); rerr == nil {
-			// The repaired secret is a real secret: wipe the slice as soon as it
-			// has been copied into the string the caller reports, exactly as the
-			// CLI does with defer crypto.ZeroBytes(corrected). The deferred call
-			// runs after the retry below, so the Decrypter still sees valid bytes.
-			defer crypto.ZeroBytes(repaired)
-			// Rewind the ciphertext and drop the partial plaintext so the retry
-			// starts from a clean state.
-			if _, serr := reader.Seek(0, io.SeekStart); serr == nil && out.Truncate(0) == nil {
-				if _, serr := out.Seek(0, io.SeekStart); serr == nil {
-					dec = cipherforge.NewDecrypter(repaired)
-					derr := dec.Decrypt(reader, out, func(bytes int64) {
-						sendProgress(ch, bytes)
-					})
-					if derr == nil {
-						corrected = string(repaired)
-						err = nil
-					} else {
-						err = derr
-					}
-				}
-			}
-		}
+	}); err != nil {
+		return err
 	}
 
-	if err == nil {
-		// Flush before the rename so a crash cannot publish a truncated file.
-		if serr := out.Sync(); serr != nil {
-			return corrected, serr
-		}
-		succeeded = true
-		// Close before publishing: the rename reads the file back, and Windows
-		// will not rename a file that is still open.
-		out.Close()
-		if rerr := publishOutput(writePath, outputFile, force); rerr != nil {
-			os.Remove(writePath) // ciphertext only
-			return corrected, rerr
-		}
+	// Flush before the rename so a crash cannot publish a truncated file.
+	if serr := out.Sync(); serr != nil {
+		return serr
 	}
-	return corrected, err
+	succeeded = true
+	// Close before publishing: the rename reads the file back, and Windows
+	// will not rename a file that is still open.
+	out.Close()
+	if rerr := publishOutput(writePath, outputFile, force); rerr != nil {
+		os.Remove(writePath) // ciphertext only
+		return rerr
+	}
+	return nil
 }
 
 // sendProgress sends a progress tick. Blocks briefly if the channel is full
@@ -308,44 +274,21 @@ func runTextEncrypt(plaintext string, password []byte, ch chan<- progressTickMsg
 	return armor.EncodeBytes(buf.Bytes())
 }
 
-func runTextDecrypt(b64input string, password []byte, ch chan<- progressTickMsg) (string, string, error) {
+// runTextDecrypt decrypts armored input in memory and returns the plaintext.
+func runTextDecrypt(b64input string, password []byte, ch chan<- progressTickMsg) (string, error) {
 	if len(b64input) > armor.MaxInputSize {
-		return "", "", fmt.Errorf("armored input exceeds the %d MiB limit", armor.MaxInputSize>>20)
+		return "", fmt.Errorf("armored input exceeds the %d MiB limit", armor.MaxInputSize>>20)
 	}
 	raw, err := armor.DecodeString(b64input)
 	if err != nil {
-		return "", "", fmt.Errorf("invalid base64 input: %w", err)
+		return "", fmt.Errorf("invalid base64 input: %w", err)
 	}
 
 	in := bytes.NewReader(raw)
 	var buf bytes.Buffer
 
-	dec := cipherforge.NewDecrypter(password)
-	err = dec.Decrypt(in, &buf, func(b int64) { sendProgress(ch, b) })
-
-	// Mirror the file path: a mistyped secret can be corrected from the key
-	// commitment, which needs no payload decryption.
-	corrected := ""
-	if err != nil && cipherforge.IsSecretError(err) {
-		if repaired, rerr := cipherforge.RepairSecret(in, password); rerr == nil {
-			// Mirrors the file path above: wipe the repaired secret once it has
-			// been copied out, as the CLI does.
-			defer crypto.ZeroBytes(repaired)
-			if _, serr := in.Seek(0, io.SeekStart); serr == nil {
-				buf.Reset()
-				dec = cipherforge.NewDecrypter(repaired)
-				if derr := dec.Decrypt(in, &buf, func(b int64) { sendProgress(ch, b) }); derr == nil {
-					corrected = string(repaired)
-					err = nil
-				} else {
-					err = derr
-				}
-			}
-		}
+	if err := cipherforge.NewDecrypter(password).Decrypt(in, &buf, func(b int64) { sendProgress(ch, b) }); err != nil {
+		return "", err
 	}
-
-	if err != nil {
-		return "", "", err
-	}
-	return buf.String(), corrected, nil
+	return buf.String(), nil
 }

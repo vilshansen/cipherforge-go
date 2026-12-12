@@ -76,16 +76,6 @@ func DeriveKeys(secret, fileSalt []byte) (encKey, macKey, commitKey []byte) {
 	return deriveKeys(secret, fileSalt, true)
 }
 
-// DeriveKeysUnlocked derives the same three keys without locking them in RAM.
-//
-// It exists for short-lived candidates: RepairSecret derives thousands of
-// throwaway keys while searching single-edit variants of a secret, and locking
-// each one costs syscalls (and pins pages) for keys that are wiped immediately.
-// Callers must wipe the result with ZeroBytes; there is nothing to unlock.
-func DeriveKeysUnlocked(secret, fileSalt []byte) (encKey, macKey, commitKey []byte) {
-	return deriveKeys(secret, fileSalt, false)
-}
-
 // deriveKeys is the shared implementation; lock selects whether the resulting
 // keys are pinned with MlockBytes.
 func deriveKeys(secret, fileSalt []byte, lock bool) (encKey, macKey, commitKey []byte) {
@@ -215,8 +205,7 @@ func ZeroBytes(b []byte) {
 //
 // Callers that received a key from DeriveKeys should use this instead of
 // ZeroBytes: without the unlock, every derived key leaves its page pinned for
-// the lifetime of the process. During a RepairSecret search that is thousands
-// of pages that are never returned to the OS.
+// the lifetime of the process.
 func WipeKey(b []byte) {
 	ZeroBytes(b)
 	MunlockBytes(b)

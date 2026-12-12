@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Breaking
+
+- **Automatic correction of a mistyped secret is removed.** A secret that does
+  not authenticate a file is simply wrong: the CLI exits with code 2, the TUI
+  returns to the secret screen, and nothing is retried. The `RepairSecret` API,
+  `ErrNoRepair`, `DeriveKeysUnlocked`, the `-q`-suppressed correction notice, the
+  results-screen corrected-secret box and the `FuzzRepairSecret` target are gone.
+  The key-commitment tag still detects a wrong secret; it is no longer used to
+  search for a right one.
+
 ## v10.0.0 (2026-12-12)
 
 ### Breaking

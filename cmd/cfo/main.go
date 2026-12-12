@@ -387,44 +387,7 @@ func decryptFile(inputFile, outputFile string, password []byte, quiet, force, ba
 	}
 
 	dec := cipherforge.NewDecrypter(password)
-	err = dec.Decrypt(reader, out, nil)
-
-	// A mistyped secret is by far the most likely cause of an authentication
-	// failure, and the trailer's key-commitment tag lets us test nearby variants
-	// without reading the payload. A variant that authenticates is not a guess —
-	// it reproduces a 256-bit tag — so continuing with it is safe.
-	if err != nil && cipherforge.IsSecretError(err) {
-		if corrected, rerr := cipherforge.RepairSecret(reader, password); rerr == nil {
-			// A corrected secret is a secret, and stderr is routinely captured
-			// into logs and CI transcripts. -q means "no non-error output", so
-			// honour it here too: the file still decrypts, the secret stays out
-			// of the log.
-			if !quiet {
-				ui.PrintWarning(fmt.Sprintf(
-					"The supplied secret did not authenticate %s, but a single-edit correction does. "+
-						"Update your stored copy.", filepath.Base(inputFile)))
-				fmt.Fprintf(os.Stderr, "cfo: corrected secret: %s\n", crypto.EncodeSecret(corrected))
-			}
-			defer crypto.ZeroBytes(corrected)
-
-			// Rewind both sides: the search moved the input, and the failed attempt
-			// may have left partial plaintext in the staged output file.
-			if _, serr := reader.Seek(0, io.SeekStart); serr != nil {
-				return err
-			}
-			if terr := out.Truncate(0); terr != nil {
-				return err
-			}
-			if _, serr := out.Seek(0, io.SeekStart); serr != nil {
-				return err
-			}
-
-			dec = cipherforge.NewDecrypter(corrected)
-			err = dec.Decrypt(reader, out, nil)
-		}
-	}
-
-	if err != nil {
+	if err := dec.Decrypt(reader, out, nil); err != nil {
 		return err
 	}
 

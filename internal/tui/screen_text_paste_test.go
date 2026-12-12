@@ -92,7 +92,7 @@ func TestPastedArmorIsKeptIntactAndDecrypts(t *testing.T) {
 	}
 
 	ch := make(chan progressTickMsg, 100)
-	out, _, err := runTextDecrypt(value, secret, ch)
+	out, err := runTextDecrypt(value, secret, ch)
 	if err != nil {
 		t.Fatalf("pasted armor does not decrypt: %v", err)
 	}

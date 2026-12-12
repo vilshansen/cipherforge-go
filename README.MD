@@ -64,7 +64,6 @@ Cipherforge ships with five documents, each written for a different audience:
 - [Usage](#usage)
   - [Examples](#examples)
   - [Writing to stdout](#writing-to-stdout)
-  - [Correcting a mistyped secret](#correcting-a-mistyped-secret)
   - [Notes on output filenames](#notes-on-output-filenames)
   - [TUI Keyboard Reference](#tui-keyboard-reference)
 - [How It Works](#how-it-works)
@@ -163,7 +162,7 @@ Options:
   -b, --base64      Wrap encrypted output in base64 armor (BEGIN/END markers,
                     68-char lines) for easy copy/paste (encrypt only)
   -i, --interactive Launch the full-screen terminal UI
-  -q, --quiet       Suppress all non-error output (including a correction notice)
+  -q, --quiet       Suppress all non-error output
   -f, --force       Overwrite output file if it already exists
   -h, --help        Show help text
   -v, --version     Show version information
@@ -257,40 +256,17 @@ temporary file before it is streamed out.
 echo "$SECRET" | cfo -d document.pdf.cfo -o -
 ```
 
-### Correcting a mistyped secret
+### A wrong secret is a wrong secret
 
-If a decryption fails because the supplied secret contains a single transcription
-error, Cipherforge can search for a nearby secret that matches the file's
-256-bit key-commitment tag. The search covers:
+There is no automatic correction. If the supplied secret does not authenticate
+the file, decryption fails with exit code 2 and no output is produced.
+Cipherforge does not search for nearby variants of the secret: the file's
+key-commitment tag can prove that a secret is wrong, but it cannot recover the
+right one.
 
-- one character substituted for another
-- two adjacent characters transposed
-- one character deleted
-- one character inserted
-
-The trailer contains a **public** 32-byte key-commitment tag. It lets Cipherforge
-test whether a nearby candidate derives the same encryption key for this file,
-without decrypting the payload — no plaintext is produced during the search. The
-commitment does not reveal the generated secret.
-
-When a candidate matches, decryption continues with it:
-
-```
-cfo: warning: The supplied secret did not authenticate archive.cfo, but a single-edit correction does. Update your stored copy.
-cfo: corrected secret: GAYT-EMZU-GU3D-OOBZ-MFRG-GZDF-MYYD-CMRT-GQ2T-MNZY-HFQW-EY3E-MVTA
-```
-
-A candidate is accepted only when it reproduces the file's 256-bit key-commitment
-tag, so the result is cryptographically authenticated for that file rather than a
-heuristic guess. The search is bounded to a single edit: it cannot recover an
-arbitrary lost secret, and it does not correct errors outside the four cases
-above.
-
-In the CLI the corrected secret is written to **stderr**, keeping it out of the
-data stream; treat that output as sensitive secret material and store the
-corrected secret securely. The terminal UI applies the same correction and shows
-the corrected secret on the results screen instead, where `c` copies it to the
-clipboard.
+The generated secret is shown once and cannot be recovered. Store it in a
+password manager or print it and keep it physically secure alongside the
+archive.
 
 ### Notes on output filenames
 
@@ -318,7 +294,7 @@ stray keypress cannot replace a file. This matters most when decrypting
 | `n` / `Esc` | Overwrite prompt | Cancel and return to the secret screen |
 | `Esc` | Sub-screens | Go back |
 | `q` | Main menu | Quit |
-| `c` | Results screen | Copy the generated or corrected secret to clipboard |
+| `c` | Results screen | Copy the generated secret to clipboard |
 | `Shift+C` | Results screen | Copy encrypted/decrypted text |
 | `↑` `↓` `Enter` / `j` `k` / `PgUp` `PgDn` / `Home` `End` | Results screen | Scroll long text |
 | `Ctrl+S` | Text input | Confirm and proceed |
@@ -380,13 +356,11 @@ credential from which the file keys are derived. When ciphertext is written to
 stdout (`-o -`), the secret is written to stderr so it cannot be mixed into the
 ciphertext stream.
 
-A completely lost secret cannot be recovered — Cipherforge does not store it and
-there is no backdoor or key escrow. If the secret is available but contains one
-supported transcription error, Cipherforge can attempt to correct it using the
-file's key commitment; see
-[Correcting a mistyped secret](#correcting-a-mistyped-secret). Store the original
-secret in a password manager or print it and keep it physically secure alongside
-the archive.
+A lost secret cannot be recovered — Cipherforge does not store it and there is no
+backdoor or key escrow. A secret that does not authenticate the file is simply
+wrong: decryption fails with exit code 2 and nothing is tried in its place. Store
+the original secret in a password manager or print it and keep it physically
+secure alongside the archive.
 
 ---
 
@@ -691,19 +665,17 @@ cryptographic weakness — it is secret loss.
 
 **The generated secret is shown once.** The generated secret is the credential
 from which the file keys are derived. Cipherforge does not store or recover the
-secret, so a completely lost secret means the data is unrecoverable — there is no
-backdoor and no key escrow. It can, however, identify the secret when the value
-you supply differs from it by a single supported edit; see
-[Correcting a mistyped secret](#correcting-a-mistyped-secret).
+secret, and it does not try to correct a wrong one: a secret that fails
+authentication is reported as an error (exit code 2) and decryption stops. A lost
+secret means the data is unrecoverable — there is no backdoor and no key escrow.
 
 **Clipboard copies are cleared on a timer, but still leave the process.** When
 the terminal UI copies a secret to the clipboard it schedules a clear 30 seconds
 later, and only performs it if the clipboard still holds that exact secret — an
 unrelated entry you copied in the meantime is left alone. Until that timer fires
 the secret remains readable by other applications and may be synchronized to
-other devices by clipboard-history or cloud-clipboard features. The CLI's
-corrected-secret notice is suppressed by `-q`. Prefer a password manager or an
-encrypted file over the clipboard.
+other devices by clipboard-history or cloud-clipboard features. Prefer a password
+manager or an encrypted file over the clipboard.
 
 **The filename is not encrypted.** The `.cfo` extension is appended to the
 original filename. `payroll-2026.xlsx` becomes `payroll-2026.xlsx.cfo`. The
