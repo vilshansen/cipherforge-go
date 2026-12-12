@@ -11,8 +11,10 @@ import (
 // already typed into the textarea.
 func newTextModel(text string) Model {
 	m := Model{
-		screen:    ScreenTextInput,
-		operation: "encrypt",
+		screen: ScreenTextInput,
+		workflow: workflow{
+			operation: "encrypt",
+		},
 		textInput: NewTextInputModel("Enter Text to Encrypt"),
 	}
 	m.textInput.area.SetValue(text)

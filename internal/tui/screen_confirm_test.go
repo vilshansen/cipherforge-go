@@ -15,12 +15,14 @@ func newOverwriteTestModel(t *testing.T, operation, inputFile, outputFile string
 	t.Helper()
 
 	m := Model{
-		screen:     ScreenPassword,
-		width:      80,
-		height:     24,
-		operation:  operation,
-		inputFile:  inputFile,
-		outputFile: outputFile,
+		screen: ScreenPassword,
+		width:  80,
+		height: 24,
+		workflow: workflow{
+			operation:  operation,
+			inputFile:  inputFile,
+			outputFile: outputFile,
+		},
 	}
 	m.passwordEntry = NewPasswordModel(operation, inputFile)
 	m.passwordEntry.focus = m.passwordEntry.maxFocus() - 1 // [Continue]
@@ -209,11 +211,13 @@ func TestConfirmOverwriteAcceptStartsOperation(t *testing.T) {
 // write nothing to disk, never prompt.
 func TestConfirmOverwriteSkippedForTextMode(t *testing.T) {
 	m := Model{
-		screen:    ScreenPassword,
-		width:     80,
-		height:    24,
-		operation: "encrypt",
-		textMode:  true,
+		screen: ScreenPassword,
+		width:  80,
+		height: 24,
+		workflow: workflow{
+			operation: "encrypt",
+			textMode:  true,
+		},
 	}
 	m.passwordEntry = NewPasswordModel("encrypt", "")
 	m.passwordEntry.textMode = true

@@ -54,18 +54,10 @@ type progressTickMsg struct {
 	result string // text output for text mode operations
 }
 
-// Model is the top-level Bubble Tea model. It holds the current screen
-// and delegates Update/View to the active screen's sub-model.
-type Model struct {
-	screen Screen
-	width  int
-	height int
-
-	// Build metadata (passed from main).
-	version   string
-	gitCommit string
-
-	// Workflow state accumulated across screens.
+// workflow is the state accumulated while moving through the screens for one
+// operation. Keeping it in one struct lets resetWorkflow clear it in a single
+// assignment.
+type workflow struct {
 	operation  string
 	inputFile  string
 	outputFile string
@@ -82,8 +74,22 @@ type Model struct {
 	// instead of being replaced.
 	forceOverwrite bool
 
-	// Auto-generated password to display on the results screen.
+	// genPassword is the auto-generated secret to display on the results screen.
 	genPassword string
+}
+
+// Model is the top-level Bubble Tea model. It holds the current screen
+// and delegates Update/View to the active screen's sub-model.
+type Model struct {
+	workflow
+
+	screen Screen
+	width  int
+	height int
+
+	// Build metadata (passed from main).
+	version   string
+	gitCommit string
 
 	// Progress channel for streaming ticks from the worker goroutine.
 	progressCh chan progressTickMsg
@@ -349,14 +355,5 @@ func waitForProgress(ch chan progressTickMsg) tea.Cmd {
 // resetWorkflow clears per-operation state so the user can do another operation.
 func (m *Model) resetWorkflow() {
 	crypto.ZeroBytes(m.password)
-	m.operation = ""
-	m.inputFile = ""
-	m.outputFile = ""
-	m.password = nil
-	m.base64 = false
-	m.textMode = false
-	m.inputText = ""
-	m.outputText = ""
-	m.genPassword = ""
-	m.forceOverwrite = false
+	m.workflow = workflow{}
 }

@@ -64,11 +64,13 @@ func TestStartOperationRecordsOverwriteConsent(t *testing.T) {
 	}
 
 	base := Model{
-		operation:  "decrypt",
-		inputFile:  input,
-		outputFile: filepath.Join(dir, "out.txt"),
-		width:      80,
-		height:     24,
+		workflow: workflow{
+			operation:  "decrypt",
+			inputFile:  input,
+			outputFile: filepath.Join(dir, "out.txt"),
+		},
+		width:  80,
+		height: 24,
 	}
 
 	unconfirmed, _ := base.startOperation(false)

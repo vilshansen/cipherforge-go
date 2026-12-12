@@ -16,8 +16,10 @@ import (
 // terminal, ready to receive a simulated bracketed paste.
 func pasteTextModel(operation string) Model {
 	m := Model{
-		screen:    ScreenTextInput,
-		operation: operation,
+		screen: ScreenTextInput,
+		workflow: workflow{
+			operation: operation,
+		},
 		textInput: NewTextInputModel("Paste"),
 	}
 	m.textInput.SetSize(80, 24)

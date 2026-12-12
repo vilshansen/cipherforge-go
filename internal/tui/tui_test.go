@@ -38,9 +38,11 @@ func TestBuildResults(t *testing.T) {
 
 func TestPasswordEscReturnsToTextInput(t *testing.T) {
 	m := Model{
-		screen:        ScreenPassword,
-		operation:     "encrypt",
-		textMode:      true,
+		screen: ScreenPassword,
+		workflow: workflow{
+			operation: "encrypt",
+			textMode:  true,
+		},
 		passwordEntry: NewPasswordModel("encrypt", "text input"),
 		textInput:     NewTextInputModel("Enter text to encrypt:"),
 	}
@@ -58,9 +60,11 @@ func TestPasswordEscReturnsToTextInput(t *testing.T) {
 
 func TestPasswordEscReturnsToFilePicker(t *testing.T) {
 	m := Model{
-		screen:        ScreenPassword,
-		operation:     "decrypt",
-		textMode:      false,
+		screen: ScreenPassword,
+		workflow: workflow{
+			operation: "decrypt",
+			textMode:  false,
+		},
 		passwordEntry: NewPasswordModel("decrypt", "/tmp/doc.cfo"),
 		filePicker:    NewFilePickerModel(true),
 	}

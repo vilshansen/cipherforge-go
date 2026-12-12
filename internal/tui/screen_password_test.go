@@ -18,8 +18,10 @@ var (
 // secret is decoded back into the key before use.
 func TestConfirmPasswordDecodesTypedSecret(t *testing.T) {
 	m := Model{
-		operation:     "decrypt",
-		textMode:      true,
+		workflow: workflow{
+			operation: "decrypt",
+			textMode:  true,
+		},
 		passwordEntry: NewPasswordModel("decrypt", "text input"),
 	}
 	m.passwordEntry.passwordInput.SetValue(passwordTestDisplay)
@@ -36,8 +38,10 @@ func TestConfirmPasswordDecodesTypedSecret(t *testing.T) {
 // rule: the dashes are display formatting, not part of the key.
 func TestConfirmPasswordAcceptsSecretWithoutDashes(t *testing.T) {
 	m := Model{
-		operation:     "decrypt",
-		textMode:      true,
+		workflow: workflow{
+			operation: "decrypt",
+			textMode:  true,
+		},
 		passwordEntry: NewPasswordModel("decrypt", "text input"),
 	}
 	m.passwordEntry.passwordInput.SetValue(strings.ReplaceAll(passwordTestDisplay, "-", ""))
@@ -54,9 +58,11 @@ func TestConfirmPasswordAcceptsSecretWithoutDashes(t *testing.T) {
 // base64: the user stays on the screen and nothing is used as a key.
 func TestConfirmPasswordRejectsInvalidSecret(t *testing.T) {
 	m := Model{
-		screen:        ScreenPassword,
-		operation:     "decrypt",
-		textMode:      true,
+		screen: ScreenPassword,
+		workflow: workflow{
+			operation: "decrypt",
+			textMode:  true,
+		},
 		passwordEntry: NewPasswordModel("decrypt", "text input"),
 	}
 	m.passwordEntry.passwordInput.SetValue("not a secret")
@@ -80,8 +86,10 @@ func TestConfirmPasswordRejectsInvalidSecret(t *testing.T) {
 // bytes.
 func TestConfirmPasswordEncryptDisplaysEncodedKey(t *testing.T) {
 	m := Model{
-		operation:     "encrypt",
-		textMode:      true,
+		workflow: workflow{
+			operation: "encrypt",
+			textMode:  true,
+		},
 		passwordEntry: NewPasswordModel("encrypt", "text input"),
 	}
 
