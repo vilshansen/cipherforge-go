@@ -432,6 +432,11 @@ gh release upload v10.0.0 cfo_v10.0.0_*.zip checksums.txt
 
 ### Release notes
 
+Write `release-notes.md` as **UTF-8**. On PowerShell, read and write it with an
+explicit encoding (`[IO.File]::ReadAllText`/`WriteAllText`, or
+`Get-Content -Encoding utf8`); decoding UTF-8 as ANSI garbles non-ASCII
+characters such as the em dash in the published notes.
+
 Write `release-notes.md` summarizing the changes (condense the changelog
 entry — no need to duplicate every bullet):
 
