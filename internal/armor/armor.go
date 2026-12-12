@@ -132,13 +132,7 @@ func (ew *encodeWriter) init() error {
 		return nil
 	}
 	ew.started = true
-	if _, err := io.WriteString(ew.w, Header+"\n"); err != nil {
-		return err
-	}
-	if _, err := io.WriteString(ew.w, Version+"\n"); err != nil {
-		return err
-	}
-	if _, err := io.WriteString(ew.w, GithubUrl+"\n\n"); err != nil {
+	if _, err := fmt.Fprintf(ew.w, "%s\n%s\n%s\n\n", Header, Version, GithubUrl); err != nil {
 		return err
 	}
 	ew.lw = &lineWriter{w: ew.w, width: BlockWidth}
@@ -170,13 +164,7 @@ func (ew *encodeWriter) Close() error {
 		return err
 	}
 	// End the final body line, then emit the CRC-24 checksum and footer.
-	if _, err := io.WriteString(ew.w, "\n"); err != nil {
-		return err
-	}
-	if _, err := io.WriteString(ew.w, checksumLine(ew.crc.crc)+"\n"); err != nil {
-		return err
-	}
-	if _, err := io.WriteString(ew.w, Footer+"\n"); err != nil {
+	if _, err := fmt.Fprintf(ew.w, "\n%s\n%s\n", checksumLine(ew.crc.crc), Footer); err != nil {
 		return err
 	}
 	return nil

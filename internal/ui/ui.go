@@ -91,6 +91,22 @@ func ReadPasswordFromTerminal(prompt string) ([]byte, error) {
 // wiped — and unlike the returned buffer they are not covered by mlock either.
 const maxPasswordInput = 256
 
+// readBytewise reads r one byte at a time, passing each byte to handle. It
+// stops when handle returns true. The caller keeps the collected bytes in its
+// own closure, so no reusable buffer ever holds a second copy of the secret.
+func readBytewise(r io.Reader, handle func(byte) bool) error {
+	buf := make([]byte, 1)
+	for {
+		n, err := r.Read(buf)
+		if n > 0 && handle(buf[0]) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+	}
+}
+
 // readPasswordLine reads one line from r and returns it without its trailing
 // newline.
 //
@@ -100,28 +116,28 @@ const maxPasswordInput = 256
 // zeroed.
 func readPasswordLine(r io.Reader) ([]byte, error) {
 	password := make([]byte, 0, maxPasswordInput)
-	buf := make([]byte, 1)
+	ended := false
 
-	for {
-		n, err := r.Read(buf)
-		if n > 0 {
-			if buf[0] == '\n' {
-				// A Windows-style line ending leaves a stray CR behind, which is
-				// not part of the secret.
-				return bytes.TrimSuffix(password, []byte("\r")), nil
-			}
-			password = append(password, buf[0])
+	err := readBytewise(r, func(b byte) bool {
+		if b == '\n' {
+			ended = true
+			return true
 		}
-		if err != nil {
-			if err == io.EOF {
-				if len(password) == 0 {
-					return nil, fmt.Errorf("unexpected end of input")
-				}
-				return password, nil
-			}
-			return nil, err
+		password = append(password, b)
+		return false
+	})
+	if err == io.EOF && !ended {
+		if len(password) == 0 {
+			return nil, fmt.Errorf("unexpected end of input")
 		}
+		return password, nil
 	}
+	if err != nil {
+		return nil, err
+	}
+	// A Windows-style line ending leaves a stray CR behind, which is not part
+	// of the secret.
+	return bytes.TrimSuffix(password, []byte("\r")), nil
 }
 
 // ReadPasswordStarred reads a password with star masking (one * per character).
@@ -174,56 +190,43 @@ func ReadPasswordStarred(prompt string) ([]byte, error) {
 
 	// Pre-allocated so typing never grows the slice: see maxPasswordInput.
 	password := make([]byte, 0, maxPasswordInput)
-	buf := make([]byte, 1) // Single-byte buffer for reading one char at a time
+	cancelled := false
 
-	for {
-		// Read one byte from stdin in raw mode.
-		// os.Stdin.Read reads raw keypresses — no line buffering, no echo.
-		_, err := os.Stdin.Read(buf)
-		if err != nil {
-			// On any read error, wipe the in-progress password and return.
-			crypto.ZeroBytes(password)
-			return nil, fmt.Errorf("failed to read password input: %w", err)
-		}
-		b := buf[0]
-
-		// Switch without an expression — cleaner than if-else chains.
-		// Each case is evaluated in order. No fallthrough.
+	err = readBytewise(os.Stdin, func(b byte) bool {
 		switch {
 		case b == '\r' || b == '\n':
-			// Enter key — finish input.
-			// Print \r\n to move to the next line (raw mode doesn't do this).
+			// Enter key — finish input. Print \r\n to move the next line.
 			fmt.Fprint(os.Stderr, "\r\n")
-			return password, nil
+			return true
 
 		case b == 3:
 			// Ctrl+C (ASCII ETX = 0x03) — cancel input.
 			fmt.Fprint(os.Stderr, "\r\n")
-			crypto.ZeroBytes(password)
-			return nil, fmt.Errorf("cancelled by user")
+			cancelled = true
+			return true
 
 		case b == 127 || b == '\b':
-			// Backspace (DEL = 127 or BS = 8).
-			// Remove the last character from the password buffer.
+			// Backspace: zero the last byte, drop it, erase its *.
 			if len(password) > 0 {
-				// Zero the last byte BEFORE removing it from the slice.
-				// password[len(password)-1:] is a 1-byte slice at the end.
 				crypto.ZeroBytes(password[len(password)-1:])
-				// Reslice to remove the last byte.
 				password = password[:len(password)-1]
-				// "\b \b" = backspace, space (overwrite *), backspace.
-				// This visually erases the * on screen.
 				fmt.Fprint(os.Stderr, "\b \b")
 			}
 
 		case b >= 32 && b < 127:
-			// Printable ASCII character — append to password. The buffer was
-			// pre-allocated to maxPasswordInput, so this does not reallocate and
-			// leaves no abandoned copy of the secret on the heap.
+			// Printable ASCII: append and echo one *.
 			password = append(password, b)
-			// Print * for visual feedback.
 			fmt.Fprint(os.Stderr, "*")
 		}
-		// Bytes outside 32–126 (control chars, high bytes) are silently ignored.
+		return false
+	})
+	if err != nil {
+		crypto.ZeroBytes(password)
+		return nil, fmt.Errorf("failed to read password input: %w", err)
 	}
+	if cancelled {
+		crypto.ZeroBytes(password)
+		return nil, fmt.Errorf("cancelled by user")
+	}
+	return password, nil
 }
