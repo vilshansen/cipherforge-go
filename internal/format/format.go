@@ -52,13 +52,14 @@ const (
 	Magic     = "\xC1\x50\x48\x52\x46\x30\x52\x47\x45"
 	MagicSize = 9
 
-	// FileVersion is the current format version (v8). Stored as uint32
+	// FileVersion is the current format version (v9). Stored as uint32
 	// big-endian in the file header.
 	//
-	// v8 is a clean break: it changes the key-commitment key (a dedicated
-	// third HKDF output instead of encKey) and binds each segment's AAD to the
-	// file salt. A v8 decoder accepts v8 only; v7 files are rejected.
-	FileVersion = uint32(8)
+	// v9 binds the complete header — magic, version, suite, flags, salt and
+	// nonce prefix — into both the trailer HMAC and the key-commitment tag,
+	// and reduces the per-segment AAD to the segment index. A v9 decoder
+	// accepts v9 only; earlier files are rejected by the version check.
+	FileVersion = uint32(9)
 
 	VersionSize     = 4  // uint32 = 4 bytes
 	SuiteSize       = 1  // algorithm suite identifier
@@ -70,7 +71,7 @@ const (
 	AESGCM256Suite = byte(1)
 
 	// KeyCommitSize is the size of the key-commitment tag appended to the
-	// trailer. The tag is HMAC-SHA256(encKey, context || fileSalt).
+	// trailer. The tag is HMAC-SHA256(commitKey, context || header).
 	KeyCommitSize = 32
 
 	// TrailerSize is the trailer size: segmentCount (8) + HMAC (32) +
@@ -79,22 +80,26 @@ const (
 
 	SegmentSize = 1048576 // 1 MiB (2^20 bytes)
 
-	// AADSize is the size of the per-segment associated data in v8:
-	// segment index (8) + plaintext length (8) + file salt (16).
+	// AADSize is the size of the per-segment associated data: the 8-byte
+	// segment index.
 	//
-	// v8 adds the file salt so a segment is bound to the file it belongs to,
-	// not merely to its position and length. That is defence in depth: file
-	// keys are already per-file, so segments from another file never
-	// authenticate in the first place.
-	AADSize = 8 + 8 + SaltSize
+	// The plaintext length is authenticated implicitly by AES-GCM (the GHASH
+	// input includes the ciphertext length), and the file salt needs no AAD
+	// copy: it is the HKDF salt, so a different salt already yields a
+	// different key, and the trailer HMAC binds it explicitly.
+	AADSize = 8
 
-	// HeaderSize is the full v8 header size:
+	// Header field offsets, used by the parser and header authentication.
+	HeaderSaltOffset  = MagicSize + VersionSize + SuiteSize + FlagsSize
+	HeaderNonceOffset = HeaderSaltOffset + SaltSize
+
+	// HeaderSize is the full v9 header size:
 	//   magic(9) + version(4) + suite(1) + flags(1) + salt(16) +
 	//   nonce prefix(4) = 35 bytes.
 	//
-	// v8 has no KDF parameters in the header: the secret is always a
-	// generated high-entropy value, so there is no Argon2 block to carry.
-	HeaderSize = MagicSize + VersionSize + SuiteSize + FlagsSize + SaltSize + NoncePrefixSize
+	// The header has no KDF parameters: the secret is always a generated
+	// high-entropy value, so there is no Argon2 block to carry.
+	HeaderSize = HeaderNonceOffset + NoncePrefixSize
 
 	// MaxSegments bounds the segment count the decoder will accept.
 	//
@@ -113,9 +118,9 @@ const (
 	//
 	// Java note: Go strings are UTF-8 encoded and immutable (like Java strings).
 	// Converting a string to a []byte allocates a new byte slice.
-	TrailerHMACContext = "cipherforge-trailer-hmac-v8-aes256-gcm"
+	TrailerHMACContext = "cipherforge-trailer-hmac-v9-aes256-gcm"
 	FileKeyContext     = "cipherforge-file-key-v3"
-	KeyCommitContext   = "cipherforge-commitment-v3"
+	KeyCommitContext   = "cipherforge-commitment-v4"
 )
 
 // WriteUint64 writes a 64-bit unsigned integer in big-endian byte order.
@@ -138,16 +143,6 @@ func WriteUint64(w io.Writer, v uint64) error {
 	return nil
 }
 
-// WriteUint32 writes a 32-bit unsigned integer in big-endian byte order.
-func WriteUint32(w io.Writer, v uint32) error {
-	var buf [4]byte
-	binary.BigEndian.PutUint32(buf[:], v)
-	if _, err := w.Write(buf[:]); err != nil {
-		return fmt.Errorf("write uint32: %w", err)
-	}
-	return nil
-}
-
 // ReadUint64 reads a 64-bit unsigned integer in big-endian byte order.
 func ReadUint64(r io.Reader) (uint64, error) {
 	var buf [8]byte
@@ -155,13 +150,4 @@ func ReadUint64(r io.Reader) (uint64, error) {
 		return 0, fmt.Errorf("read uint64: %w", err)
 	}
 	return binary.BigEndian.Uint64(buf[:]), nil
-}
-
-// ReadUint32 reads a 32-bit unsigned integer in big-endian byte order.
-func ReadUint32(r io.Reader) (uint32, error) {
-	var buf [4]byte
-	if _, err := io.ReadFull(r, buf[:]); err != nil {
-		return 0, fmt.Errorf("read uint32: %w", err)
-	}
-	return binary.BigEndian.Uint32(buf[:]), nil
 }

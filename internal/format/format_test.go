@@ -18,19 +18,6 @@ func TestSerialization(t *testing.T) {
 	if got64 != val64 {
 		t.Errorf("got %x, want %x", got64, val64)
 	}
-
-	buf.Reset()
-	val32 := uint32(0x11223344)
-	if err := WriteUint32(buf, val32); err != nil {
-		t.Fatalf("WriteUint32 failed: %v", err)
-	}
-	got32, err := ReadUint32(buf)
-	if err != nil {
-		t.Fatalf("ReadUint32 failed: %v", err)
-	}
-	if got32 != val32 {
-		t.Errorf("got %x, want %x", got32, val32)
-	}
 }
 
 func TestConstants(t *testing.T) {
@@ -40,8 +27,8 @@ func TestConstants(t *testing.T) {
 	if MagicSize != 9 {
 		t.Errorf("unexpected MagicSize: %d", MagicSize)
 	}
-	if FileVersion != 8 {
-		t.Errorf("FileVersion = %d, want 8", FileVersion)
+	if FileVersion != 9 {
+		t.Errorf("FileVersion = %d, want 9", FileVersion)
 	}
 	if HeaderSize != 35 {
 		t.Errorf("HeaderSize = %d, want 35", HeaderSize)
@@ -49,10 +36,22 @@ func TestConstants(t *testing.T) {
 }
 
 func TestTrailerSize(t *testing.T) {
-	// v8 trailer is 8 bytes (segment count) + 32 bytes (HMAC-SHA256) +
+	// v9 trailer is 8 bytes (segment count) + 32 bytes (HMAC-SHA256) +
 	// 32 bytes (key commitment) = 72 bytes
 	if TrailerSize != 8+HMACSize+KeyCommitSize {
 		t.Errorf("TrailerSize = %d, want %d", TrailerSize, 8+HMACSize+KeyCommitSize)
+	}
+}
+
+func TestV9Layout(t *testing.T) {
+	if AADSize != 8 {
+		t.Errorf("AADSize = %d, want 8", AADSize)
+	}
+	if HeaderSaltOffset != 15 || HeaderNonceOffset != 31 {
+		t.Errorf("header offsets = salt %d, nonce %d; want 15, 31", HeaderSaltOffset, HeaderNonceOffset)
+	}
+	if HeaderSize != HeaderNonceOffset+NoncePrefixSize {
+		t.Errorf("HeaderSize = %d, want %d", HeaderSize, HeaderNonceOffset+NoncePrefixSize)
 	}
 }
 
@@ -62,15 +61,6 @@ func TestReadUint64Truncated(t *testing.T) {
 	_, err := ReadUint64(buf)
 	if err == nil {
 		t.Fatal("expected error for truncated uint64 input")
-	}
-}
-
-func TestReadUint32Truncated(t *testing.T) {
-	// Only 2 bytes available — should fail.
-	buf := bytes.NewReader([]byte{0x00, 0x01})
-	_, err := ReadUint32(buf)
-	if err == nil {
-		t.Fatal("expected error for truncated uint32 input")
 	}
 }
 

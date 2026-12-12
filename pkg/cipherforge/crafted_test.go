@@ -384,51 +384,74 @@ func TestEncryptRejectsShortSecret(t *testing.T) {
 	}
 }
 
-// TestV8RejectsV7Files pins the clean break: a file whose header says v7 is
+// TestV9RejectsV8Files pins the clean break: a file whose header says v8 is
 // rejected with an invalid-format error rather than being guessed at.
-func TestV8RejectsV7Files(t *testing.T) {
+func TestV9RejectsV8Files(t *testing.T) {
 	valid, secret := craftedFile(t)
 	// Header layout: magic(9) then version(4) at offset 9.
-	binary.BigEndian.PutUint32(valid[9:13], 7)
+	binary.BigEndian.PutUint32(valid[9:13], 8)
 
 	_, err := decryptBytes(valid, secret)
 	if err == nil {
-		t.Fatal("expected a v7 file to be rejected by the v8 decoder")
+		t.Fatal("expected a v8 file to be rejected by the v9 decoder")
 	}
 	if !errors.Is(err, ErrInvalidFormat) {
 		t.Fatalf("error = %v, want ErrInvalidFormat", err)
 	}
-	if !strings.Contains(err.Error(), "unsupported file version 7") {
+	if !strings.Contains(err.Error(), "unsupported file version 8") {
 		t.Fatalf("error = %q, want it to name the unsupported version", err)
 	}
 }
 
-// TestBuildAADBindsSalt pins the v8 AAD layout: index, plaintext length, and the
-// file salt, so a segment is bound to its file and not merely to its position.
-func TestBuildAADBindsSalt(t *testing.T) {
-	salt := bytes.Repeat([]byte{0xAB}, format.SaltSize)
+// TestBuildAADBindsSegmentIndex pins the v9 AAD layout: it contains only the
+// segment index, so a tag cannot be replayed at another position.
+func TestBuildAADBindsSegmentIndex(t *testing.T) {
 	aad := make([]byte, format.AADSize)
+	buildAAD(aad, 7)
 
-	buildAAD(aad, 7, 4096, salt)
-
-	if len(aad) != 32 {
-		t.Fatalf("AAD is %d bytes, want 32", len(aad))
+	if len(aad) != 8 {
+		t.Fatalf("AAD is %d bytes, want 8", len(aad))
 	}
-	if got := binary.BigEndian.Uint64(aad[:8]); got != 7 {
+	if got := binary.BigEndian.Uint64(aad); got != 7 {
 		t.Errorf("segment index = %d, want 7", got)
 	}
-	if got := binary.BigEndian.Uint64(aad[8:16]); got != 4096 {
-		t.Errorf("plaintext length = %d, want 4096", got)
+
+	other := make([]byte, format.AADSize)
+	buildAAD(other, 8)
+	if bytes.Equal(aad, other) {
+		t.Error("AAD must depend on the segment index")
 	}
-	if !bytes.Equal(aad[16:], salt) {
-		t.Errorf("AAD salt = %x, want %x", aad[16:], salt)
+}
+
+// TestHeaderAndCountAreAuthenticated pins the v9 change: every header byte is
+// covered by both the trailer HMAC and the key commitment, and the segment
+// count is covered by the trailer HMAC.
+func TestHeaderAndCountAreAuthenticated(t *testing.T) {
+	salt := bytes.Repeat([]byte{0x11}, format.SaltSize)
+	prefix := []byte{1, 2, 3, 4}
+	header := encodeHeader(salt, prefix)
+	if len(header) != format.HeaderSize {
+		t.Fatalf("header is %d bytes, want %d", len(header), format.HeaderSize)
 	}
 
-	// A different salt must produce different AAD for the same segment.
-	other := make([]byte, format.AADSize)
-	buildAAD(other, 7, 4096, bytes.Repeat([]byte{0xCD}, format.SaltSize))
-	if bytes.Equal(aad, other) {
-		t.Error("AAD must depend on the file salt")
+	macKey := bytes.Repeat([]byte{0x22}, 32)
+	commitKey := bytes.Repeat([]byte{0x33}, 32)
+	baseHMAC := computeTrailerHMAC(macKey, header, 1)
+	baseCommit := computeKeyCommitTag(commitKey, header)
+
+	for i := range header {
+		altered := append([]byte(nil), header...)
+		altered[i] ^= 0x01
+		if bytes.Equal(baseHMAC, computeTrailerHMAC(macKey, altered, 1)) {
+			t.Fatalf("trailer HMAC does not bind header byte %d", i)
+		}
+		if bytes.Equal(baseCommit, computeKeyCommitTag(commitKey, altered)) {
+			t.Fatalf("key commitment does not bind header byte %d", i)
+		}
+	}
+
+	if bytes.Equal(baseHMAC, computeTrailerHMAC(macKey, header, 2)) {
+		t.Error("trailer HMAC does not bind the segment count")
 	}
 }
 

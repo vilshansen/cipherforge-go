@@ -4,6 +4,15 @@
 
 ### Breaking
 
+- **The on-disk format is now v9.** A v9 binary writes and reads v9 only; a v8
+  file is rejected with exit code 3. v9 authenticates the complete 35-byte
+  header — magic, version, suite, flags, salt and nonce prefix — with both the
+  trailer HMAC and the key-commitment tag, and reduces the per-segment AAD to
+  the 8-byte segment index (the plaintext length is implicit in AES-GCM and the
+  salt already determines the file key). The file-key derivation context is
+  unchanged; the trailer-HMAC and commitment contexts are bumped to v9 and v4.
+  `FILEFORMAT.MD` documents the new layout and its standards mapping.
+
 - **The deprecated `NewEncrypterWithParams` constructor is removed**, along with
   `ErrParamsUnsupported`. It existed only to reject v6 Argon2 parameters; with a
   generated 256-bit key there is no parameter block to configure, so

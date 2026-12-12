@@ -132,7 +132,7 @@ func TestTamperDetection(t *testing.T) {
 	enc.Encrypt(in, out, nil)
 
 	data := out.Bytes()
-	// Header is 35 bytes in v8 format. Tamper a byte in the payload region.
+	// Header is 35 bytes in v9 format. Tamper a byte in the payload region.
 	data[55] ^= 0xFF
 
 	decIn := bytes.NewReader(data)
@@ -145,8 +145,8 @@ func TestTamperDetection(t *testing.T) {
 	}
 }
 
-func TestV8RoundTrip(t *testing.T) {
-	// Test v8 AES-GCM format round-trip: encrypt and decrypt a file.
+func TestV9RoundTrip(t *testing.T) {
+	// Test v9 AES-GCM format round-trip: encrypt and decrypt a file.
 
 	password := testSecret
 	plaintext := []byte("hello")
@@ -168,7 +168,7 @@ func TestV8RoundTrip(t *testing.T) {
 	}
 
 	if !bytes.Equal(decOut.Bytes(), plaintext) {
-		t.Errorf("v8 round-trip failed: got %q, want %q", decOut.Bytes(), plaintext)
+		t.Errorf("v9 round-trip failed: got %q, want %q", decOut.Bytes(), plaintext)
 	}
 }
 
@@ -185,7 +185,7 @@ func TestTrailerTampering(t *testing.T) {
 	}
 
 	// Tamper: flip a byte in the trailer HMAC (bytes 8–39 of the trailer).
-	// The v8 trailer is: [segmentCount:8] [HMAC:32] [keyCommit:32].
+	// The v9 trailer is: [segmentCount:8] [HMAC:32] [keyCommit:32].
 	// We tamper the HMAC region, not the key-commitment region.
 	data := out.Bytes()
 	trailerStart := len(data) - format.TrailerSize
@@ -218,7 +218,7 @@ func TestSegmentCountTampering(t *testing.T) {
 	}
 
 	// Tamper: zero the segment count in the trailer.
-	// v8 trailer is 72 bytes: segmentCount(8) + HMAC(32) + keyCommit(32).
+	// v9 trailer is 72 bytes: segmentCount(8) + HMAC(32) + keyCommit(32).
 	data := out.Bytes()
 	trailerOffset := len(data) - format.TrailerSize
 	data[trailerOffset+7] = 0x00
@@ -384,7 +384,7 @@ func TestProgressCallback(t *testing.T) {
 }
 
 func TestKeyCommitmentTampering(t *testing.T) {
-	// Tamper with the key-commitment tag in a v8 file. Decryption should
+	// Tamper with the key-commitment tag in a v9 file. Decryption should
 	// fail with ErrKeyCommitmentFailed.
 	password := testSecret
 	plaintext := []byte("data for key commitment tamper test")
@@ -397,11 +397,11 @@ func TestKeyCommitmentTampering(t *testing.T) {
 		t.Fatalf("Encryption failed: %v", err)
 	}
 
-	// Verify output is v8 AES-GCM.
+	// Verify output is v9 AES-GCM.
 	data := out.Bytes()
 	ver := uint32(data[9])<<24 | uint32(data[10])<<16 | uint32(data[11])<<8 | uint32(data[12])
-	if ver != 8 {
-		t.Fatalf("expected v8 output, got version %d", ver)
+	if ver != 9 {
+		t.Fatalf("expected v9 output, got version %d", ver)
 	}
 
 	// Tamper: flip a byte in the key-commitment tag (last 32 bytes of trailer).
@@ -421,10 +421,10 @@ func TestKeyCommitmentTampering(t *testing.T) {
 	}
 }
 
-func TestV8FileFormat(t *testing.T) {
-	// Verify that Encrypt produces a v8 AES-GCM file with correct sizes.
+func TestV9FileFormat(t *testing.T) {
+	// Verify that Encrypt produces a v9 AES-GCM file with correct sizes.
 	password := testSecret
-	plaintext := []byte("v8 format test")
+	plaintext := []byte("v9 format test")
 
 	in := bytes.NewReader(plaintext)
 	out := &bytes.Buffer{}
@@ -441,13 +441,13 @@ func TestV8FileFormat(t *testing.T) {
 		t.Fatal("bad magic")
 	}
 
-	// Check version = 7.
+	// Check version = 9.
 	ver := uint32(data[9])<<24 | uint32(data[10])<<16 | uint32(data[11])<<8 | uint32(data[12])
-	if ver != 8 {
-		t.Errorf("version = %d, want 8", ver)
+	if ver != 9 {
+		t.Errorf("version = %d, want 9", ver)
 	}
 
-	// Check that the trailer is 72 bytes (v8).
+	// Check that the trailer is 72 bytes (v9).
 	// Minimum file: header(65) + 1 segment(8+ct) + trailer(72)
 	expectedTrailerOffset := len(data) - format.TrailerSize
 	segCount := uint64(data[expectedTrailerOffset])<<56 |
@@ -651,7 +651,7 @@ func TestTruncatedBeforeTrailer(t *testing.T) {
 }
 
 func TestNewEncrypterRoundTrip(t *testing.T) {
-	// Exercise the default constructor directly: v8 has no KDF parameters
+	// Exercise the default constructor directly: v9 has no KDF parameters
 	// to initialise, so there is no expensive setup and no reason to keep
 	// the plaintext tiny.
 	password := testSecret

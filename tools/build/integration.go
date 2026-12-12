@@ -95,7 +95,7 @@ func integrationTests() []integrationTest {
 		{"Custom output (-o)", (*harness).customOutput},
 		{"Quiet mode (-q)", (*harness).quietMode},
 		{"Secret file (-s)", (*harness).secretFile},
-		{"Format version (v8)", (*harness).formatVersion},
+		{"Format version (v9)", (*harness).formatVersion},
 		{"Fault: truncated", (*harness).truncated},
 		{"Fault: killed mid-encrypt (×3)", (*harness).killMidEncrypt},
 	}
@@ -584,8 +584,8 @@ func (h *harness) formatVersion() error {
 	if len(data) < 13 {
 		return errors.New("ciphertext too short")
 	}
-	if version := data[12]; version != 8 {
-		return fmt.Errorf("format version byte = %d, want 8", version)
+	if version := data[12]; version != 9 {
+		return fmt.Errorf("format version byte = %d, want 9", version)
 	}
 	if magic := data[:9]; !bytes.Equal(magic, []byte{0xC1, 0x50, 0x48, 0x52, 0x46, 0x30, 0x52, 0x47, 0x45}) {
 		return fmt.Errorf("unexpected magic: %x", magic)

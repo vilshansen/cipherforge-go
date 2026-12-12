@@ -1,7 +1,7 @@
 # Cipherforge Cryptographic Design
 
 This document describes the current Cipherforge file format. The current format
-is v8 and uses AES-256-GCM with HKDF-SHA256. v8 is a clean break: older formats
+is v9 and uses AES-256-GCM with HKDF-SHA256. v9 is a clean break: older formats
 are rejected, not read. See "Compatibility" at the end of this document.
 
 ## Design Goals
@@ -47,9 +47,9 @@ commitKey = raw[64:96]
 
 The three keys are independent outputs of the same HKDF expansion and each is
 used for exactly one purpose: `encKey` for AES-256-GCM, `macKey` for the trailer
-HMAC, and `commitKey` for the key-commitment tag. v8 introduced `commitKey`;
-v7 computed the commitment with `encKey`, which was the only place the design
-failed to separate keys.
+HMAC, and `commitKey` for the key-commitment tag. `commitKey` has been a
+dedicated third output since v8; v7 computed the commitment with `encKey`, which
+was the only place the design failed to separate keys.
 
 HKDF-SHA256 is a key-expansion function, not a password-stretching function: it
 does not slow down guessing, so it offers no brute-force resistance against a
@@ -91,12 +91,15 @@ uint64_be(ciphertextLength) || AES-256-GCM.Seal(plaintext, nonce_i, aad_i)
 The associated data is:
 
 ```
-aad_i = uint64_be(segmentIndex) || uint64_be(plaintextLength) || fileSalt
+aad_i = uint64_be(segmentIndex)
 ```
 
-This binds the ciphertext to its position, its length, and the file it belongs
-to. Reordering, resizing, substituting a segment, or transplanting one from
-another file all fail GCM authentication.
+The index makes the ciphertext's position an explicit part of the tag.
+Reordering or substituting a segment fails GCM authentication, and the nonce
+counter binds the position independently. The plaintext length is authenticated
+implicitly by GCM (its GHASH input includes the ciphertext length), and the file
+salt needs no AAD copy: it is the HKDF salt, so it already determines the key,
+and the trailer HMAC authenticates it explicitly.
 
 The decoder bounds the segment count at `MaxSegments` = 2^32. That is the
 maximum number of AES-GCM invocations permitted under a single key
@@ -112,23 +115,24 @@ Each file ends with a 72-byte trailer:
 uint64_be(segmentCount) || trailerHMAC || keyCommitment
 ```
 
-The trailer HMAC authenticates the suite, flags, file salt, nonce prefix,
-and segment count. Its context is:
+The trailer HMAC authenticates the complete 35-byte header (magic, version,
+suite, flags, salt and nonce prefix) and the segment count. Its context is:
 
 ```
-cipherforge-trailer-hmac-v8-aes256-gcm
+cipherforge-trailer-hmac-v9-aes256-gcm
 ```
 
 The key commitment is:
 
 ```
 HMAC-SHA256(commitKey,
-  "cipherforge-commitment-v3" || fileSalt)
+  "cipherforge-commitment-v4" || header)
 ```
 
-The trailer closes gaps that per-segment AEAD cannot close by itself: file
-truncation at a segment boundary, segment appending, and header substitution.
-Both tags are compared with constant-time comparison.
+Both tags cover the exact header bytes, so no header field can be altered
+without detection. The trailer closes gaps that per-segment AEAD cannot close by
+itself: file truncation at a segment boundary, segment appending, and header
+substitution. Both tags are compared with constant-time comparison.
 
 The key commitment also makes a wrong secret fail cleanly: a supplied secret that
 does not derive the file's `commitKey` cannot produce the 256-bit commitment, so
@@ -201,14 +205,16 @@ secret cannot be recovered.
 
 ## Compatibility
 
-v8 is a clean break. A v8 release reads only v8 files: the version byte is
-validated before any key derivation, and a v7 file is rejected as an invalid
-format. There is no dual-format decode path, no migration tool and no
+v9 is a clean break. A v9 release reads only v9 files: the version is
+validated before any key derivation, and earlier files are rejected as an
+invalid format. There is no dual-format decode path, no migration tool and no
 compatibility mode; archives in earlier formats are unsupported.
 
 ## Standards
 
-- AES-GCM: NIST SP 800-38D
+- AES-GCM: NIST SP 800-38D; ISO/IEC 19772:2020
+- AEAD interface: RFC 5116
 - HKDF: RFC 5869
 - HMAC: RFC 2104 and FIPS 198-1
 - SHA-256: FIPS 180-4
+- Base32 secret display: RFC 4648

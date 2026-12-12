@@ -167,40 +167,75 @@ func (e *Encrypter) Encrypt(r io.Reader, w io.Writer, progress func(int64)) erro
 	bufOut := bufio.NewWriterSize(w, format.SegmentSize+aead.Overhead()+8)
 	defer bufOut.Flush() // Flush the buffered writer when done (even on error)
 
-	// Step 4: Write the v8 header.
-	if err := writeHeader(bufOut, salt, noncePrefix); err != nil {
+	// Step 4: Write the v9 header.
+	header := encodeHeader(salt, noncePrefix)
+	if _, err := bufOut.Write(header); err != nil {
 		return err
 	}
 
 	// Step 5: Encrypt segments.
-	segmentCount, err := encryptSegments(bufIn, bufOut, aead, noncePrefix, salt, progress)
+	segmentCount, err := encryptSegments(bufIn, bufOut, aead, noncePrefix, progress)
 	if err != nil {
 		return err
 	}
 
 	// Step 6: Write the trailer (segment count, HMAC, key commitment).
-	return writeTrailer(bufOut, macKey, commitKey, salt, noncePrefix, segmentCount)
+	return writeTrailer(bufOut, macKey, commitKey, header, segmentCount)
 }
 
-// encryptSegments reads plaintext from r, encrypts it in 1 MiB segments,
-// writeHeader writes the 35-byte v8 .cfo header to w.
-func writeHeader(w io.Writer, salt, noncePrefix []byte) error {
-	if _, err := w.Write([]byte(format.Magic)); err != nil {
-		return err
+// fileHeader is the parsed v9 header. raw holds the exact bytes read from the
+// file, so the trailer HMAC and key commitment bind every header field.
+type fileHeader struct {
+	raw         []byte
+	salt        []byte
+	noncePrefix []byte
+}
+
+// encodeHeader serializes the fixed 35-byte v9 header.
+func encodeHeader(salt, noncePrefix []byte) []byte {
+	header := make([]byte, 0, format.HeaderSize)
+	header = append(header, format.Magic...)
+	var version [format.VersionSize]byte
+	binary.BigEndian.PutUint32(version[:], format.FileVersion)
+	header = append(header, version[:]...)
+	header = append(header, format.AESGCM256Suite, 0)
+	header = append(header, salt...)
+	header = append(header, noncePrefix...)
+	return header
+}
+
+// readHeader reads and validates the v9 header, leaving r positioned at the
+// first payload segment.
+func readHeader(r io.Reader) (fileHeader, error) {
+	raw := make([]byte, format.HeaderSize)
+	if _, err := io.ReadFull(r, raw); err != nil {
+		return fileHeader{}, fmt.Errorf("%w: cannot read header: %v", ErrInvalidFormat, err)
 	}
-	if err := format.WriteUint32(w, format.FileVersion); err != nil {
-		return err
+	if string(raw[:format.MagicSize]) != format.Magic {
+		return fileHeader{}, fmt.Errorf("%w: not a .cfo file", ErrInvalidFormat)
 	}
-	if _, err := w.Write([]byte{format.AESGCM256Suite, 0}); err != nil {
-		return err
+
+	versionAt := format.MagicSize
+	version := binary.BigEndian.Uint32(raw[versionAt : versionAt+format.VersionSize])
+	if version != format.FileVersion {
+		return fileHeader{}, fmt.Errorf("%w: unsupported file version %d (v%d required)", ErrInvalidFormat, version, format.FileVersion)
 	}
-	if _, err := w.Write(salt); err != nil {
-		return err
+
+	suiteAt := versionAt + format.VersionSize
+	if suite := raw[suiteAt]; suite != format.AESGCM256Suite {
+		return fileHeader{}, fmt.Errorf("%w: unsupported encryption suite %d", ErrInvalidFormat, suite)
 	}
-	if _, err := w.Write(noncePrefix); err != nil {
-		return err
+
+	flagsAt := suiteAt + format.SuiteSize
+	if flags := raw[flagsAt]; flags != 0 {
+		return fileHeader{}, fmt.Errorf("%w: unsupported format flags 0x%02x", ErrInvalidFormat, flags)
 	}
-	return nil
+
+	return fileHeader{
+		raw:         raw,
+		salt:        raw[format.HeaderSaltOffset:format.HeaderNonceOffset],
+		noncePrefix: raw[format.HeaderNonceOffset:format.HeaderSize],
+	}, nil
 }
 
 // newAEAD builds AES-256-GCM from a derived 32-byte encryption key.
@@ -212,54 +247,7 @@ func newAEAD(encKey []byte) (cipher.AEAD, error) {
 	return cipher.NewGCM(block)
 }
 
-// readHeader reads and validates the v8 header, leaving r positioned at the
-// first payload segment.
-func readHeader(r io.Reader) (salt, noncePrefix []byte, err error) {
-	magic := make([]byte, format.MagicSize)
-	if _, err := io.ReadFull(r, magic); err != nil {
-		return nil, nil, fmt.Errorf("%w: cannot read magic: %v", ErrInvalidFormat, err)
-	}
-	if string(magic) != format.Magic {
-		return nil, nil, fmt.Errorf("%w: not a .cfo file", ErrInvalidFormat)
-	}
-
-	version, err := format.ReadUint32(r)
-	if err != nil {
-		return nil, nil, fmt.Errorf("%w: cannot read version: %v", ErrInvalidFormat, err)
-	}
-	if version != format.FileVersion {
-		return nil, nil, fmt.Errorf("%w: unsupported file version %d (v%d required)", ErrInvalidFormat, version, format.FileVersion)
-	}
-
-	suite := make([]byte, format.SuiteSize)
-	if _, err := io.ReadFull(r, suite); err != nil {
-		return nil, nil, fmt.Errorf("%w: cannot read suite: %v", ErrInvalidFormat, err)
-	}
-	if suite[0] != format.AESGCM256Suite {
-		return nil, nil, fmt.Errorf("%w: unsupported encryption suite %d", ErrInvalidFormat, suite[0])
-	}
-
-	flags := make([]byte, format.FlagsSize)
-	if _, err := io.ReadFull(r, flags); err != nil {
-		return nil, nil, fmt.Errorf("%w: cannot read flags: %v", ErrInvalidFormat, err)
-	}
-	if flags[0] != 0 {
-		return nil, nil, fmt.Errorf("%w: unsupported format flags 0x%02x", ErrInvalidFormat, flags[0])
-	}
-
-	salt = make([]byte, format.SaltSize)
-	if _, err := io.ReadFull(r, salt); err != nil {
-		return nil, nil, fmt.Errorf("%w: cannot read salt: %v", ErrInvalidFormat, err)
-	}
-
-	noncePrefix = make([]byte, format.NoncePrefixSize)
-	if _, err := io.ReadFull(r, noncePrefix); err != nil {
-		return nil, nil, fmt.Errorf("%w: cannot read nonce prefix: %v", ErrInvalidFormat, err)
-	}
-	return salt, noncePrefix, nil
-}
-
-// fileTrailer is the parsed v8 trailer.
+// fileTrailer is the parsed v9 trailer.
 type fileTrailer struct {
 	segmentCount uint64
 	offset       int64 // start of the trailer, i.e. the end of the payload
@@ -302,22 +290,22 @@ func readTrailer(r io.ReadSeeker) (fileTrailer, error) {
 	return trailer, nil
 }
 
-// writeTrailer appends the v8 trailer: segment count, trailer HMAC and
+// writeTrailer appends the v9 trailer: segment count, trailer HMAC and
 // key-commitment tag.
-func writeTrailer(w io.Writer, macKey, commitKey, salt, noncePrefix []byte, segmentCount uint64) error {
+func writeTrailer(w io.Writer, macKey, commitKey, header []byte, segmentCount uint64) error {
 	if err := format.WriteUint64(w, segmentCount); err != nil {
 		return err
 	}
-	if _, err := w.Write(computeTrailerHMAC(macKey, salt, noncePrefix, segmentCount)); err != nil {
+	if _, err := w.Write(computeTrailerHMAC(macKey, header, segmentCount)); err != nil {
 		return err
 	}
-	_, err := w.Write(computeKeyCommitTag(commitKey, salt))
+	_, err := w.Write(computeKeyCommitTag(commitKey, header))
 	return err
 }
 
 // encryptSegments reads plaintext from r, encrypts it in 1 MiB segments,
 // and writes the payload to w. Returns the total segment count.
-func encryptSegments(r io.Reader, w io.Writer, aead cipher.AEAD, noncePrefix, fileSalt []byte, progress func(int64)) (uint64, error) {
+func encryptSegments(r io.Reader, w io.Writer, aead cipher.AEAD, noncePrefix []byte, progress func(int64)) (uint64, error) {
 	plaintextBuf := make([]byte, format.SegmentSize)
 	// The buffer still holds the last plaintext segment when this function
 	// returns; wipe it rather than leaving it for the garbage collector.
@@ -331,7 +319,7 @@ func encryptSegments(r io.Reader, w io.Writer, aead cipher.AEAD, noncePrefix, fi
 		n, err := io.ReadFull(r, plaintextBuf)
 		if n > 0 {
 			nonce := deriveSegmentNonce(noncePrefix, segmentCount)
-			buildAAD(aad, segmentCount, uint64(n), fileSalt)
+			buildAAD(aad, segmentCount)
 			ciphertextBuf = aead.Seal(ciphertextBuf[:0], nonce, plaintextBuf[:n], aad)
 			if werr := format.WriteUint64(w, uint64(len(ciphertextBuf))); werr != nil {
 				return 0, werr
@@ -385,8 +373,9 @@ func NewDecrypter(password []byte) *Decrypter {
 //   - w: io.Writer — the plaintext destination.
 //   - progress: func(int64) — optional progress callback (plaintext bytes).
 //
-// Only v8 AES-GCM files are accepted. The v8 trailer carries the segment
-// count, a 32-byte trailer HMAC and a 32-byte key-commitment tag.
+// Only v9 AES-GCM files are accepted. The v9 trailer carries the segment
+// count, a 32-byte trailer HMAC over the header and count, and a 32-byte
+// key-commitment tag over the header.
 //
 // Verification order:
 //  1. Read and validate the header (magic, version, suite, flags, salt,
@@ -407,14 +396,14 @@ func NewDecrypter(password []byte) *Decrypter {
 // consumer (for example stdout) must therefore stage it and release it only
 // after Decrypt returns nil.
 func (d *Decrypter) Decrypt(r io.ReadSeeker, w io.Writer, progress func(int64)) error {
-	salt, noncePrefix, err := readHeader(r)
+	hdr, err := readHeader(r)
 	if err != nil {
 		return err
 	}
 
 	// Step 4: Derive file-specific encryption and MAC keys directly from the
 	// generated secret and the per-file salt.
-	encKey, macKey, commitKey := crypto.DeriveKeys(d.password, salt)
+	encKey, macKey, commitKey := crypto.DeriveKeys(d.password, hdr.salt)
 	defer crypto.WipeKey(encKey)
 	defer crypto.WipeKey(macKey)
 	defer crypto.WipeKey(commitKey)
@@ -429,10 +418,10 @@ func (d *Decrypter) Decrypt(r io.ReadSeeker, w io.Writer, progress func(int64)) 
 	if err != nil {
 		return err
 	}
-	if !hmac.Equal(trailer.hmac, computeTrailerHMAC(macKey, salt, noncePrefix, trailer.segmentCount)) {
+	if !hmac.Equal(trailer.hmac, computeTrailerHMAC(macKey, hdr.raw, trailer.segmentCount)) {
 		return ErrAuthenticationFailed
 	}
-	if !hmac.Equal(trailer.keyCommit, computeKeyCommitTag(commitKey, salt)) {
+	if !hmac.Equal(trailer.keyCommit, computeKeyCommitTag(commitKey, hdr.raw)) {
 		return ErrKeyCommitmentFailed
 	}
 
@@ -487,20 +476,17 @@ func (d *Decrypter) Decrypt(r io.ReadSeeker, w io.Writer, progress func(int64)) 
 
 		// Derive this segment's unique nonce from the per-file prefix and
 		// segment index.
-		nonce := deriveSegmentNonce(noncePrefix, i)
+		nonce := deriveSegmentNonce(hdr.noncePrefix, i)
 
 		// Lower bound: segment must contain at least the AEAD tag (16 bytes).
 		if segmentLen < uint64(aead.Overhead()) {
 			return fmt.Errorf("%w: corrupt segment %d", ErrInvalidFormat, i)
 		}
-		// Compute plaintext length (total segment minus the GCM tag).
-		plaintextLen := segmentLen - uint64(aead.Overhead())
 
-		// Build AAD identically to encryption:
-		// [segmentIndex || plaintextLength || fileSalt].
-		// This MUST match the encryption-side AAD exactly, or the tag will
-		// not verify.
-		buildAAD(aad, i, plaintextLen, salt)
+		// Build AAD identically to encryption: the segment index. The GCM tag
+		// already authenticates the ciphertext length, and the file salt
+		// determines the key and is bound by the trailer HMAC.
+		buildAAD(aad, i)
 
 		// aead.Open decrypts and authenticates in one step.
 		// `ciphertextBuf[:0]` reuses the buffer for the plaintext output.
@@ -531,24 +517,16 @@ func (d *Decrypter) Decrypt(r io.ReadSeeker, w io.Writer, progress func(int64)) 
 // Internal helpers below — unexported (lowercase), package-private.
 // These are like Java's private static methods.
 
-// buildAAD constructs the v8 32-byte Additional Authenticated Data for a
-// segment.
+// buildAAD constructs the 8-byte Additional Authenticated Data for a segment:
+// the big-endian segment index.
 //
-// Layout:
-//
-//	dst[0:8]   = segmentIndex (uint64 big-endian)
-//	dst[8:16]  = plaintextLength (uint64 big-endian)
-//	dst[16:32] = file salt
-//
-// This is written into the provided dst slice in-place (no allocation). The AAD
-// binds the AEAD tag to the segment's position in the file (preventing
-// reordering), the actual plaintext length (preventing length manipulation),
-// and the file it belongs to (so a segment cannot be transplanted into a file
-// that happens to share a key).
-func buildAAD(dst []byte, segmentIndex, plaintextLen uint64, fileSalt []byte) {
-	binary.BigEndian.PutUint64(dst[:8], segmentIndex)
-	binary.BigEndian.PutUint64(dst[8:16], plaintextLen)
-	copy(dst[16:format.AADSize], fileSalt)
+// The index makes the segment's position an explicit part of the tag. The
+// nonce already includes the counter, and AES-GCM authenticates the ciphertext
+// length, so neither the plaintext length nor the file salt needs to be copied
+// into the AAD: the salt is the HKDF salt, so it deterministically changes the
+// file key, and the trailer HMAC binds it.
+func buildAAD(dst []byte, segmentIndex uint64) {
+	binary.BigEndian.PutUint64(dst[:format.AADSize], segmentIndex)
 }
 
 // deriveSegmentNonce constructs the 12-byte AES-GCM nonce from a random
@@ -584,14 +562,12 @@ var ErrWeakSecret = fmt.Errorf("secret is shorter than %d bytes: file keys are d
 var ErrKeyCommitmentFailed = fmt.Errorf("key commitment verification failed")
 
 // computeTrailerHMAC computes the HMAC-SHA256 authentication tag for the
-// .cfo file trailer.
-func computeTrailerHMAC(macKey, salt, noncePrefix []byte, segmentCount uint64) []byte {
+// .cfo file trailer. It binds the complete header and the segment count.
+func computeTrailerHMAC(macKey, header []byte, segmentCount uint64) []byte {
 	h := hmac.New(sha256.New, macKey)
 
 	h.Write([]byte(format.TrailerHMACContext))
-	h.Write([]byte{format.AESGCM256Suite, 0})
-	h.Write(salt)
-	h.Write(noncePrefix)
+	h.Write(header)
 
 	var countBuf [8]byte
 	binary.BigEndian.PutUint64(countBuf[:], segmentCount)
@@ -600,24 +576,23 @@ func computeTrailerHMAC(macKey, salt, noncePrefix []byte, segmentCount uint64) [
 	return h.Sum(nil)
 }
 
-// computeKeyCommitTag computes the v8 key-commitment tag:
+// computeKeyCommitTag computes the v9 key-commitment tag:
 //
-//	HMAC-SHA256(commitKey, "cipherforge-commitment-v3" || fileSalt)
+//	HMAC-SHA256(commitKey, "cipherforge-commitment-v4" || header)
 //
-// This tag proves that the file was encrypted with a specific secret.
-// An attacker who wants a file to decrypt under two different secrets
-// would need to find a collision in HMAC-SHA256 with different keys on
-// the same message — a 2^128 work factor.
+// This tag proves that the file was encrypted with a specific secret. An
+// attacker who wants a file to decrypt under two different secrets would need
+// to find a collision in HMAC-SHA256 with different keys on the same message —
+// a 2^128 work factor.
 //
 // The full 32-byte output is used (no truncation) to maintain 128-bit
 // post-quantum collision resistance under Grover's algorithm.
 //
-// v8 derives commitKey as a dedicated third HKDF output (bytes 64:96), so the
-// commitment no longer publishes a MAC under the AES-GCM key. That is the key
-// separation the design document requires.
-func computeKeyCommitTag(commitKey, fileSalt []byte) []byte {
+// commitKey is a dedicated third HKDF output (bytes 64:96), so the commitment
+// does not publish a MAC under the AES-GCM key.
+func computeKeyCommitTag(commitKey, header []byte) []byte {
 	h := hmac.New(sha256.New, commitKey)
 	h.Write([]byte(format.KeyCommitContext))
-	h.Write(fileSalt)
+	h.Write(header)
 	return h.Sum(nil)
 }

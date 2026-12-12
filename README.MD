@@ -16,9 +16,10 @@ By default, a secret is generated automatically from a cryptographically
 secure random source. Cipherforge prints the secret once — store it somewhere
 safe; it cannot be recovered.
 
-> **Format v8 — clean break, no backwards compatibility.** This release writes
-> and reads v8 files only. v7 files are rejected with exit code 3, and there is
-> no compatibility mode, no legacy secret form and no migration tool.
+> **Format v9 — clean break, no backwards compatibility.** This release writes
+> and reads v9 files only. v8 and earlier files are rejected with exit code 3,
+> and there is no compatibility mode, no legacy secret form and no migration
+> tool.
 
 ---
 
@@ -386,9 +387,9 @@ split into three non-overlapping keys:
 - **Bytes 64–95** → `commitKey`: the HMAC-SHA256 key used for the
   key-commitment tag
 
-Each key serves exactly one cryptographic role. v8 added `commitKey`; in v7 the
-commitment reused `encKey`, which was the one place the design did not separate
-keys.
+Each key serves exactly one cryptographic role. `commitKey` has been a dedicated
+output since v8; in v7 the commitment reused `encKey`, which was the one place
+the design did not separate keys.
 
 ### Encryption
 
@@ -445,19 +446,18 @@ Cipherforge provides authentication at two levels.
 **Per-segment authentication** via GCM tags. Each segment includes a
 16-byte tag that authenticates the ciphertext. Decryption of any segment
 fails immediately if the ciphertext has been modified. The
-**Additional Authenticated Data (AAD)** passed to the AEAD on each segment
-includes the segment counter, the plaintext length, and the file salt:
+**Additional Authenticated Data (AAD)** passed to the AEAD on each segment is
+the segment index:
 
 ```
-AAD = uint64_big_endian(segment_index) || uint64_big_endian(plaintext_length) || file_salt
+AAD = uint64_big_endian(segment_index)
 ```
 
-Binding the segment index to the AAD means an attacker cannot reorder segments
-— segment 3's tag will not validate if it is presented as segment 7. Binding
-the salt ties each segment to its file, so a segment cannot be transplanted into
-another file even if that file somehow shared a key.
-the plaintext length makes the AAD self-contained and robust to any future
-changes in how overhead is calculated.
+The index makes the segment's position an explicit part of the tag, and
+the nonce counter binds it independently. The plaintext length is authenticated
+implicitly by GCM (its GHASH input includes the ciphertext length), and the salt
+needs no AAD copy: it is the HKDF salt, so a different salt already yields a
+different key, and the trailer HMAC authenticates it explicitly.
 
 Per-segment AEAD alone has a gap: it cannot detect attacks on the file as a
 whole, such as swapping the header from one ciphertext to another, truncating
@@ -467,14 +467,15 @@ the file at a segment boundary, or appending extra segments.
 written, a 72-byte trailer is appended:
 
 ```
-[Segment Count: 8 bytes] [HMAC-SHA256(macKey, "cipherforge-trailer-hmac-v8-aes256-gcm"
-|| suite || flags || salt || noncePrefix || segmentCount): 32 bytes]
-[Key-Commitment Tag: 32 bytes] HMAC-SHA256(commitKey, "cipherforge-commitment-v3" || fileSalt)
+[Segment Count: 8 bytes] [HMAC-SHA256(macKey, "cipherforge-trailer-hmac-v9-aes256-gcm"
+|| header(35 bytes) || segmentCount): 32 bytes]
+[Key-Commitment Tag: 32 bytes] HMAC-SHA256(commitKey, "cipherforge-commitment-v4" || header)
 ```
 
-The HMAC commits to the suite, flags, salt, nonce prefix, and
-the total segment count
-in a single tag. This closes the gap left by per-segment AEAD:
+The HMAC commits to the complete header — magic, version, suite, flags, salt and
+nonce prefix — and to the total segment count in a single tag. The key
+commitment covers the same 35 header bytes. This closes the gap left by
+per-segment AEAD:
 
 - **Header substitution** — swapping the salt or nonce prefix from another
   file (even one encrypted with the same secret) invalidates the HMAC
@@ -563,7 +564,7 @@ All multi-byte integer values are stored in **big-endian** byte order.
 | Field Name        | Data Type           | Length    | Value            |
 +-------------------+---------------------+-----------+------------------+
 | Magic             | byte array          | 9 bytes   | 0xC1PHRF0RGE     |
-| Version           | uint32 (big-endian) | 4 bytes   | 0x00000008       |
+| Version           | uint32 (big-endian) | 4 bytes   | 0x00000009       |
 | Suite             | uint8               | 1 byte    | AES-256-GCM      |
 | Flags             | uint8               | 1 byte    | 0x00             |
 | Salt              | byte array          | 16 bytes  | HKDF salt        |
@@ -587,9 +588,9 @@ All multi-byte integer values are stored in **big-endian** byte order.
 ```
 
 **Header** (35 bytes fixed):
-- `Magic` (8 bytes): `0xC1 0x50 0x48 0x52 0x46 0x30 0x52 0x47` — allows fast
-  rejection of non-`.cfo` files before any key derivation is attempted
-- `Version` (4 bytes): format version, currently `0x00000008`
+- `Magic` (9 bytes): `0xC1 0x50 0x48 0x52 0x46 0x30 0x52 0x47 0x45` — allows
+  fast rejection of non-`.cfo` files before any key derivation is attempted
+- `Version` (4 bytes): format version, currently `0x00000009`
 - `Suite` (1 byte): `0x01` for AES-256-GCM
 - `Flags` (1 byte): reserved and must be zero
 - `Salt` (16 bytes): random HKDF salt, unique per file
@@ -603,14 +604,14 @@ size is 1,048,576 + 16 bytes (plaintext + AEAD overhead).
 
 **Trailer** (72 bytes fixed):
 - `Segment Count` (8 bytes): total number of segments written
-- `Trailer HMAC` (32 bytes): `HMAC-SHA256(macKey, "cipherforge-trailer-hmac-v8-aes256-gcm" || suite || flags || salt || noncePrefix || segmentCount)`
-- `Key-Commitment Tag` (32 bytes): `HMAC-SHA256(commitKey, "cipherforge-commitment-v3" || fileSalt)`
+- `Trailer HMAC` (32 bytes): `HMAC-SHA256(macKey, "cipherforge-trailer-hmac-v9-aes256-gcm" || header || segmentCount)`
+- `Key-Commitment Tag` (32 bytes): `HMAC-SHA256(commitKey, "cipherforge-commitment-v4" || header)`
 
 The trailer is always at `EOF - 72`. The decoder seeks to this offset first,
 verifies the HMAC and key-commitment tag, then performs a single sequential
 read of the payload.
 
-**Header size**: 9 + 4 + 1 + 1 + 16 + 4 = **35 bytes** (v8)
+**Header size**: 9 + 4 + 1 + 1 + 16 + 4 = **35 bytes** (v9)
 **Minimum valid file size**: 35 (header) + 72 (trailer) = **107 bytes**
 **Overhead per segment**: 8 (length) + 16 (tag) = **24 bytes**  
 **File overhead**: 137 bytes + 24 bytes per segment
@@ -623,9 +624,9 @@ Cipherforge is designed so that an archive created today can be decrypted years
 or decades from now, even in the absence of the original binary.
 
 **Keep the matching binary for old archives.** Format versions do not
-interoperate. v8 rejects v7 files, so an archive written by an older release
-needs that release (or a re-encryption under v8) to be read. Archival guidance
-should record which format version produced each archive.
+interoperate. v9 rejects v8 and earlier files, so an archive written by an older
+release needs that release (or a re-encryption under v9) to be read. Archival
+guidance should record which format version produced each archive.
 
 **Binary portability.** Go compiles to self-contained static binaries with no
 runtime dependencies. A binary built for `linux/amd64` today will run on a

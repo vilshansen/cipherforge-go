@@ -119,15 +119,15 @@ pkg/cipherforge.Encrypter.Encrypt(reader, writer)
     ├── crypto.GenerateSecret()                         → generated secret
     ├── crypto.GenerateSalt()                            → 16-byte file salt
     ├── crypto.DeriveKeys(secret, salt)                  → encKey + macKey + commitKey
-    ├── format.WriteHeader(writer, salt)
+    ├── encodeHeader(salt, noncePrefix)                  → 35-byte header
     │
     ├── for each 1 MiB segment:
     │     ├── deriveSegmentNonce(prefix, segmentNum)   → 12-byte nonce
-    │     ├── buildAAD(segmentNum, plaintextLen, salt) → 32-byte AAD
+    │     ├── buildAAD(segmentNum)                     → 8-byte AAD
     │     ├── AEAD.Seal(plaintext, nonce, aad)          → ciphertext + tag
     │     └── write segment length + ciphertext to output
     │
-    └── write trailer (segment count, trailer HMAC, key commitment)
+    └── write trailer (segment count, header HMAC, header commitment)
 ```
 
 ### File Decryption
@@ -142,14 +142,14 @@ cmd/cfo/main.go
 pkg/cipherforge.Decrypter.Decrypt(reader, writer)
     │
     ├── Seek to end, read trailer
-    ├── Read header → salt
+    ├── Read and validate the 35-byte header
     ├── crypto.DeriveKeys(secret, salt) → encKey + macKey + commitKey
-    ├── Verify trailer HMAC  ← detects a wrong secret BEFORE any plaintext
+    ├── Verify trailer HMAC over header + count  ← detects a wrong secret BEFORE any plaintext
     │
     └── for each segment:
           ├── read segment length
-          ├── deriveSegmentNonce(seed, segmentNum)
-          ├── buildAAD(segmentNum, plaintextLen, salt)
+          ├── deriveSegmentNonce(prefix, segmentNum)
+          ├── buildAAD(segmentNum)
           └── AEAD.Open(ciphertext, nonce, aad) → plaintext
 ```
 
@@ -166,7 +166,7 @@ secret is wrong; it cannot recover the right one.
 | Key derivation and separation | HKDF-SHA256 (RFC 5869) | Independent enc/mac/commit keys from generated secret and file salt |
 | Encryption | AES-256-GCM | 12-byte prefix/counter nonce, 16-byte tag |
 | Authentication | GCM per segment + HMAC-SHA256 trailer | Segments independently verified |
-| Key commitment | HMAC-SHA256(commitKey, context \|\| salt) | Ciphertext binds to a single secret |
+| Key commitment | HMAC-SHA256(commitKey, context \|\| header) | The complete header is bound to a single secret |
 | Randomness | OS CSPRNG (crypto/rand) | /dev/urandom, CNG — not userspace PRNG |
 | Secret generation | 32 random bytes from crypto/rand | 256-bit key; displayed as RFC 4648 Base32 in groups of four |
 | Memory | mlock + munlock (best-effort), key wiping | Key material locked while in use, zeroed and unlocked after |
@@ -179,7 +179,7 @@ segment fails authentication.
 
 ## File Format
 
-The `.cfo` format (v8) has three contiguous regions:
+The `.cfo` format (v9) has three contiguous regions:
 
 ```
 ╔══════════════════════╗
