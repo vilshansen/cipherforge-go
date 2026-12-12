@@ -80,12 +80,12 @@ func (m PasswordModel) View() string {
 		b.WriteString(subtleStyle.Render("A random secret will be generated and shown after encryption."))
 		b.WriteString("\n\n")
 		if !m.textMode {
-			b.WriteString(m.checkbox("Base64 encode output", m.base64Enabled, m.focus == 0))
+			b.WriteString(m.checkbox("Base64 encode output", m.base64Enabled, m.isBase64Focus()))
 			b.WriteString("\n\n")
 		}
 	} else {
 		label := "    Secret: "
-		if m.focus == 0 {
+		if m.isSecretFocus() {
 			label = "▶   Secret: "
 		}
 		b.WriteString(label)
@@ -93,7 +93,7 @@ func (m PasswordModel) View() string {
 		b.WriteString("\n\n")
 		if !m.textMode {
 			// File decrypt: base64 checkbox.
-			b.WriteString(m.checkbox("Input is armored base64", m.base64Enabled, m.focus == 1))
+			b.WriteString(m.checkbox("Input is armored base64", m.base64Enabled, m.isBase64Focus()))
 			b.WriteString("\n\n")
 		}
 	}
@@ -135,7 +135,7 @@ func (m PasswordModel) checkbox(label string, checked, focused bool) string {
 func (m Model) updatePassword(msg tea.Msg) (tea.Model, tea.Cmd) {
 	key, ok := msg.(tea.KeyMsg)
 	if !ok {
-		if m.passwordEntry.operation == "decrypt" && m.passwordEntry.focus == 0 {
+		if m.passwordEntry.isSecretFocus() {
 			var cmd tea.Cmd
 			m.passwordEntry.passwordInput, cmd = m.passwordEntry.passwordInput.Update(msg)
 			return m, cmd
@@ -165,7 +165,7 @@ func (m Model) updatePassword(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case "enter":
-		if m.passwordEntry.isConfirmFocus() || (m.passwordEntry.operation == "decrypt" && m.passwordEntry.focus == 0) {
+		if m.passwordEntry.isConfirmFocus() || m.passwordEntry.isSecretFocus() {
 			return m.confirmPassword()
 		}
 		// Enter on a checkbox toggles it.
@@ -173,7 +173,7 @@ func (m Model) updatePassword(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
-	if m.passwordEntry.operation == "decrypt" && m.passwordEntry.focus == 0 {
+	if m.passwordEntry.isSecretFocus() {
 		m.passwordEntry.retryMsg = ""
 		if key.String() == "enter" {
 			return m.confirmPassword()
@@ -204,28 +204,38 @@ func (m *PasswordModel) isConfirmFocus() bool {
 }
 
 func (m *PasswordModel) isCheckboxFocus() bool {
-	if m.operation == "encrypt" {
-		return !m.textMode && m.focus == 0
+	return m.isBase64Focus()
+}
+
+// isSecretFocus reports whether the secret input has focus (decrypt only).
+func (m *PasswordModel) isSecretFocus() bool {
+	return m.operation == "decrypt" && m.focus == 0
+}
+
+// isBase64Focus reports whether the armored-base64 checkbox has focus.
+func (m *PasswordModel) isBase64Focus() bool {
+	if m.textMode {
+		return false
 	}
-	return !m.textMode && m.focus == 1
+	if m.operation == "encrypt" {
+		return m.focus == 0
+	}
+	return m.focus == 1
 }
 
 func (m *PasswordModel) cycleFocus(dir int) {
-	if m.operation == "decrypt" && m.focus == 0 {
+	if m.isSecretFocus() {
 		m.passwordInput.Blur()
 	}
 	max := m.maxFocus()
 	m.focus = ((m.focus+dir)%max + max) % max
-	if m.operation == "decrypt" && m.focus == 0 {
+	if m.isSecretFocus() {
 		m.passwordInput.Focus()
 	}
 }
 
 func (m *PasswordModel) toggleFocused() {
-	switch {
-	case !m.textMode && m.operation == "encrypt" && m.focus == 0:
-		m.base64Enabled = !m.base64Enabled
-	case !m.textMode && m.operation != "encrypt" && m.focus == 1:
+	if m.isBase64Focus() {
 		m.base64Enabled = !m.base64Enabled
 	}
 }

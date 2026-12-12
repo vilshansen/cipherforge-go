@@ -168,6 +168,14 @@ func computeThumb(total, viewport, offset int) scrollbarThumb {
 	return scrollbarThumb{pos: pos, size: size}
 }
 
+// scrollbarGlyph returns the scrollbar glyph for row i of the thumb's track.
+func scrollbarGlyph(thumb scrollbarThumb, i int) rune {
+	if i >= thumb.pos && i < thumb.pos+thumb.size {
+		return '█'
+	}
+	return '│'
+}
+
 // renderTextBox renders the scrollable text view inside the 74-wide output
 // box, with a scrollbar in the right gutter when the text overflows. The box
 // hugs its content up to `viewport` rows, so short output doesn't leave a
@@ -195,12 +203,8 @@ func (m ResultsModel) renderTextBox(viewport int) string {
 			line = strings.Repeat(" ", resultsBoxWidth)
 		}
 		if scrollable {
-			glyph := '│'
-			if i >= thumb.pos && i < thumb.pos+thumb.size {
-				glyph = '█'
-			}
 			r := []rune(line)
-			r[resultsBoxWidth-1] = glyph
+			r[resultsBoxWidth-1] = scrollbarGlyph(thumb, i)
 			line = string(r)
 		}
 		out = append(out, line)
@@ -304,55 +308,56 @@ func (m Model) updateResults(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case "c":
-		secret := m.results.genPassword
-		if secret != "" {
-			if err := clipboardWrite(secret); err != nil {
-				return m, nil
-			}
-			m.results.copiedPwd = true
-			m.results.clipboardCleared = false
-			return m, clearClipboardAfter(clipboardClearDelay, secret)
-		}
-		return m, nil
-
+		return m.copyResultsSecret()
 	case "C":
-		if m.results.outputText != "" {
-			if err := clipboardWrite(m.results.outputText); err != nil {
-				return m, nil
-			}
-			m.results.copiedOut = true
-		}
-		return m, nil
+		return m.copyResultsOutput()
 
 	case "up", "k", "shift+tab":
-		m.results.scroll--
-		m.results.clampScroll()
-		return m, nil
-
+		return m.scrollResultsTo(m.results.scroll - 1)
 	case "down", "j", "tab", "enter":
-		m.results.scroll++
-		m.results.clampScroll()
-		return m, nil
-
+		return m.scrollResultsTo(m.results.scroll + 1)
 	case "pgup":
-		m.results.scroll -= max(1, m.results.textBoxViewport()-1)
-		m.results.clampScroll()
-		return m, nil
-
+		return m.scrollResultsTo(m.results.scroll - max(1, m.results.textBoxViewport()-1))
 	case "pgdown":
-		m.results.scroll += max(1, m.results.textBoxViewport()-1)
-		m.results.clampScroll()
-		return m, nil
-
+		return m.scrollResultsTo(m.results.scroll + max(1, m.results.textBoxViewport()-1))
 	case "home":
-		m.results.scroll = 0
-		return m, nil
-
+		return m.scrollResultsTo(0)
 	case "end":
-		m.results.scroll = m.results.maxScroll()
-		m.results.clampScroll()
-		return m, nil
+		return m.scrollResultsTo(m.results.maxScroll())
 	}
 
+	return m, nil
+}
+
+// scrollResultsTo moves the results viewport to offset, clamped to the content.
+func (m Model) scrollResultsTo(offset int) (tea.Model, tea.Cmd) {
+	m.results.scroll = offset
+	m.results.clampScroll()
+	return m, nil
+}
+
+// copyResultsSecret copies the generated secret and schedules its clipboard clear.
+func (m Model) copyResultsSecret() (tea.Model, tea.Cmd) {
+	secret := m.results.genPassword
+	if secret == "" {
+		return m, nil
+	}
+	if err := clipboardWrite(secret); err != nil {
+		return m, nil
+	}
+	m.results.copiedPwd = true
+	m.results.clipboardCleared = false
+	return m, clearClipboardAfter(clipboardClearDelay, secret)
+}
+
+// copyResultsOutput copies the decrypted or armored text output.
+func (m Model) copyResultsOutput() (tea.Model, tea.Cmd) {
+	if m.results.outputText == "" {
+		return m, nil
+	}
+	if err := clipboardWrite(m.results.outputText); err != nil {
+		return m, nil
+	}
+	m.results.copiedOut = true
 	return m, nil
 }

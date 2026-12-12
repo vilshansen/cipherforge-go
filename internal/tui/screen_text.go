@@ -147,18 +147,13 @@ func (m *TextInputModel) syncScroll() {
 // along the right edge of the textarea view when the input overflows.
 func (m TextInputModel) withScrollbar(view string, total int) string {
 	lines := strings.Split(view, "\n")
-	visible := len(lines)
-	if visible < 1 {
+	if len(lines) < 1 {
 		return view
 	}
-	thumb := computeThumb(total, visible, m.scrollY)
+	thumb := computeThumb(total, len(lines), m.scrollY)
 	out := make([]string, 0, len(lines))
 	for i, ln := range lines {
-		glyph := '│'
-		if i >= thumb.pos && i < thumb.pos+thumb.size {
-			glyph = '█'
-		}
-		out = append(out, ln+string(glyph))
+		out = append(out, ln+string(scrollbarGlyph(thumb, i)))
 	}
 	return strings.Join(out, "\n")
 }
