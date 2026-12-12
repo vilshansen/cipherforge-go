@@ -43,45 +43,6 @@ func TestPrintError(t *testing.T) {
 	}
 }
 
-func TestPrintHeader(t *testing.T) {
-	// PrintHeader writes to stdout, not stderr. Capture stdout.
-	orig := os.Stdout
-	r, w, _ := os.Pipe()
-	os.Stdout = w
-	done := make(chan string)
-	go func() {
-		var buf bytes.Buffer
-		buf.ReadFrom(r)
-		done <- buf.String()
-	}()
-	PrintHeader("My Header")
-	w.Close()
-	os.Stdout = orig
-	out := <-done
-	if !strings.Contains(out, "\nMy Header\n") {
-		t.Errorf("unexpected output: %q", out)
-	}
-}
-
-func TestPrintInfo(t *testing.T) {
-	orig := os.Stdout
-	r, w, _ := os.Pipe()
-	os.Stdout = w
-	done := make(chan string)
-	go func() {
-		var buf bytes.Buffer
-		buf.ReadFrom(r)
-		done <- buf.String()
-	}()
-	PrintInfo("Key:", "Value")
-	w.Close()
-	os.Stdout = orig
-	out := <-done
-	if !strings.Contains(out, "Key: Value") {
-		t.Errorf("unexpected output: %q", out)
-	}
-}
-
 func TestReadPasswordFromTerminalNonTTY(t *testing.T) {
 	// When stdin is not a terminal (pipe), ReadPasswordFromTerminal reads
 	// a full line. Inject input via a pipe.

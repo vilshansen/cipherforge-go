@@ -23,6 +23,17 @@ import (
 // remedy differs: the CLI points at -f, the TUI has no such flag.
 var ErrExists = errors.New("destination exists and force was not requested")
 
+// ExistsError carries the path that was in the way, so callers can word their
+// own message without re-parsing a formatted string.
+type ExistsError struct{ Path string }
+
+func (e *ExistsError) Error() string {
+	return e.Path + ": " + ErrExists.Error()
+}
+
+// Is makes errors.Is(err, ErrExists) match the sentinel.
+func (e *ExistsError) Is(target error) bool { return target == ErrExists }
+
 // Publish moves stagingPath to destPath, atomically when both are on the same
 // filesystem.
 //
@@ -50,7 +61,7 @@ func Publish(stagingPath, destPath string, force bool) error {
 		// is there, and renaming over it would destroy an artifact the user
 		// created — the same class of loss this check exists to prevent.
 		if _, err := os.Lstat(destPath); err == nil {
-			return fmt.Errorf("%w: %s", ErrExists, destPath)
+			return &ExistsError{Path: destPath}
 		} else if !errors.Is(err, fs.ErrNotExist) {
 			return fmt.Errorf("checking %s: %w", destPath, err)
 		}

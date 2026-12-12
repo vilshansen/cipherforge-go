@@ -30,6 +30,27 @@ func isInputArg(arg string) bool {
 	return arg == "-" || (len(arg) > 0 && arg[0] != '-')
 }
 
+// collectInputs reads positional inputs starting at args[start] and returns
+// them with the index of the first argument it did not consume.
+func collectInputs(args []string, start int) ([]string, int) {
+	var inputs []string
+	i := start
+	for i < len(args) && isInputArg(args[i]) {
+		inputs = append(inputs, args[i])
+		i++
+	}
+	return inputs, i
+}
+
+// nextValue consumes the value that must follow a flag.
+func nextValue(args []string, i *int, flag, what string) (string, error) {
+	*i = *i + 1
+	if *i >= len(args) || !isInputArg(args[*i]) {
+		return "", fmt.Errorf("%s requires %s", flag, what)
+	}
+	return args[*i], nil
+}
+
 // getParameters parses command-line arguments.
 func getParameters() (params, error) {
 	var p params
@@ -38,58 +59,62 @@ func getParameters() (params, error) {
 	var outputSeen bool
 
 	for i := 0; i < len(args); i++ {
-		switch args[i] {
-		case "":
+		arg := args[i]
+		if arg == "" {
 			return params{}, fmt.Errorf("empty argument is not a valid filename")
+		}
+
+		switch arg {
+		case "-q", "--quiet":
+			p.Quiet = true
+			continue
+		case "-f", "--force":
+			p.Force = true
+			continue
+		case "-b", "--base64":
+			p.Base64 = true
+			continue
+		case "-i", "--interactive":
+			p.Interactive = true
+			continue
+		}
+
+		switch arg {
 		case "-h", "--help":
 			showHelp()
 			os.Exit(0)
 		case "-v", "--version":
 			fmt.Printf("cfo %s\n", Version)
 			os.Exit(0)
-		case "-q", "--quiet":
-			p.Quiet = true
-		case "-f", "--force":
-			p.Force = true
-		case "-b", "--base64":
-			p.Base64 = true
-		case "-i", "--interactive":
-			p.Interactive = true
-		case "-e":
-			i++
-			for i < len(args) && isInputArg(args[i]) {
-				encryptInputs = append(encryptInputs, args[i])
-				i++
+		case "-e", "-d":
+			inputs, next := collectInputs(args, i+1)
+			if arg == "-e" {
+				encryptInputs = append(encryptInputs, inputs...)
+			} else {
+				decryptInputs = append(decryptInputs, inputs...)
 			}
-			i--
-		case "-d":
-			i++
-			for i < len(args) && isInputArg(args[i]) {
-				decryptInputs = append(decryptInputs, args[i])
-				i++
-			}
-			i--
+			i = next - 1
 		case "-o":
 			if outputSeen {
 				return params{}, fmt.Errorf("-o may only be specified once")
 			}
 			outputSeen = true
-			i++
-			if i >= len(args) || !isInputArg(args[i]) {
-				return params{}, fmt.Errorf("-o requires an output filename")
+			value, err := nextValue(args, &i, "-o", "an output filename")
+			if err != nil {
+				return params{}, err
 			}
-			p.Output = args[i]
+			p.Output = value
 		case "-s", "--secret-file":
 			if p.SecretFile != "" {
 				return params{}, fmt.Errorf("-s/--secret-file may only be specified once")
 			}
-			i++
-			if i >= len(args) || !isInputArg(args[i]) {
-				return params{}, fmt.Errorf("-s/--secret-file requires a filename")
+			value, err := nextValue(args, &i, "-s/--secret-file", "a filename")
+			if err != nil {
+				return params{}, err
 			}
-			p.SecretFile = args[i]
+			p.SecretFile = value
 		default:
-			return params{}, fmt.Errorf("unknown argument: %s", args[i])
+			return params{}, fmt.Errorf("unknown argument: %s", arg)
 		}
 	}
 
@@ -107,12 +132,8 @@ func getParameters() (params, error) {
 		p.Operation = "encrypt"
 		p.Inputs = []string{"-"}
 	default:
-		// No flags and interactive terminal: launch TUI.
-		if term.IsTerminal(int(syscall.Stdin)) {
-			p.Interactive = true
-		} else {
-			return params{}, fmt.Errorf("provide exactly one flag: -e or -d")
-		}
+		// No flags and an interactive terminal: launch the TUI.
+		p.Interactive = true
 	}
 
 	// Decrypt from stdin is not supported.

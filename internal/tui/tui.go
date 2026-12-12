@@ -127,6 +127,12 @@ var (
 			Foreground(lipgloss.Color("243"))
 )
 
+// returnToMenu switches to the main menu without touching workflow state.
+func (m *Model) returnToMenu() {
+	m.screen = ScreenMainMenu
+	m.mainMenu = NewMainMenuModel(m.version, m.gitCommit)
+}
+
 // Run launches the full-screen TUI. It loops until the user quits.
 func Run(version, gitCommit string) error {
 	m := Model{

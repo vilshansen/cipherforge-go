@@ -242,32 +242,6 @@ func TestExpandInputPaths(t *testing.T) {
 	}
 }
 
-func TestDeriveOutputPath(t *testing.T) {
-	tests := []struct {
-		name      string
-		op        string
-		inputFile string
-		want      string
-	}{
-		{"encrypt", "encrypt", "doc.txt", "doc.txt.cfo"},
-		{"encrypt with path", "encrypt", "/tmp/doc.txt", "/tmp/doc.txt.cfo"},
-		{"decrypt", "decrypt", "doc.txt.cfo", "doc.txt"},
-		{"decrypt nested", "decrypt", "a/b.txt.cfo", "a/b.txt"},
-		{"decrypt no cfo suffix", "decrypt", "doc.txt", "doc.txt.dec"},
-		{"encrypt stdin", "encrypt", "-", "-"},
-		{"decrypt stdin", "decrypt", "-", "-"},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := deriveOutputPath(tt.op, tt.inputFile)
-			if got != tt.want {
-				t.Errorf("deriveOutputPath(%q, %q) = %q, want %q", tt.op, tt.inputFile, got, tt.want)
-			}
-		})
-	}
-}
-
 // TestBooleanFlags verifies every boolean CLI flag is parsed and applied.
 func TestBooleanFlags(t *testing.T) {
 	origArgs := os.Args
@@ -611,32 +585,6 @@ func TestDecryptFileRejectsWrongSecret(t *testing.T) {
 	if _, err := os.Stat(outPath); !os.IsNotExist(err) {
 		t.Errorf("failed decryption must not create the output file (stat err = %v)", err)
 	}
-}
-
-// captureStderr runs fn with os.Stderr redirected to a pipe and returns what it
-// wrote. The pipe is drained on a goroutine so a large message cannot deadlock.
-func captureStderr(t *testing.T, fn func()) []byte {
-	t.Helper()
-
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	orig := os.Stderr
-	os.Stderr = w
-
-	done := make(chan []byte, 1)
-	go func() {
-		b, _ := io.ReadAll(r)
-		done <- b
-	}()
-
-	fn()
-
-	os.Stderr = orig
-	w.Close()
-	return <-done
 }
 
 // TestExitCodeFor pins the mapping scripts depend on: usage errors, wrong

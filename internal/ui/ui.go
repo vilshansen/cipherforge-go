@@ -54,16 +54,6 @@ func PrintError(msg string) {
 	fmt.Fprintf(os.Stderr, "cfo: %s\n", msg)
 }
 
-// PrintHeader prints a plain section header (no ANSI, no decorations).
-func PrintHeader(title string) {
-	fmt.Printf("\n%s\n", title)
-}
-
-// PrintInfo prints an informational key-value line.
-func PrintInfo(key string, value string) {
-	fmt.Printf("  %s %s\n", key, value)
-}
-
 // ReadPasswordFromTerminal reads a password from the terminal with hidden input.
 //
 // Two modes:

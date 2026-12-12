@@ -38,6 +38,7 @@ import (
 
 	"github.com/vilshansen/cipherforge-go/internal/armor"
 	"github.com/vilshansen/cipherforge-go/internal/crypto"
+	"github.com/vilshansen/cipherforge-go/internal/naming"
 	"github.com/vilshansen/cipherforge-go/internal/publish"
 	"github.com/vilshansen/cipherforge-go/internal/tui"
 	"github.com/vilshansen/cipherforge-go/internal/ui"
@@ -169,7 +170,7 @@ func runCLI(cfg params) {
 	for _, inputFile := range inputFiles {
 		outputFile := cfg.Output
 		if outputFile == "" {
-			outputFile = deriveOutputPath(cfg.Operation, inputFile)
+			outputFile = naming.OutputPath(cfg.Operation, inputFile)
 		}
 		if err := processFile(cfg.Operation, inputFile, outputFile, password, cfg.Quiet, cfg.Force, cfg.Base64); err != nil {
 			ui.PrintError(fmt.Sprintf("Failed to process %s: %v", inputFile, err))
@@ -182,24 +183,6 @@ func runCLI(cfg params) {
 	if hasErrors {
 		os.Exit(worst)
 	}
-}
-
-// deriveOutputPath determines the output filename from the operation and input.
-// Encryption: append ".cfo" → "doc.pdf" becomes "doc.pdf.cfo"
-// Decryption: strip ".cfo" if present, otherwise append ".dec"
-// stdin ("-"): pass through as "-" (stdout)
-func deriveOutputPath(operation, inputFile string) string {
-	if inputFile == "-" {
-		return "-"
-	}
-	if operation == "encrypt" {
-		return inputFile + ".cfo"
-	}
-	// strings.TrimSuffix removes the suffix if present; no-op otherwise.
-	if strings.HasSuffix(inputFile, ".cfo") {
-		return strings.TrimSuffix(inputFile, ".cfo")
-	}
-	return inputFile + ".dec"
 }
 
 // processFile dispatches to encryptFile or decryptFile based on the operation.
@@ -448,7 +431,8 @@ func createStdoutStaging() (*os.File, error) {
 // clobbered even though -f was never given.
 func publishOutput(writePath, outputFile string, force bool) error {
 	err := publish.Publish(writePath, outputFile, force)
-	if errors.Is(err, publish.ErrExists) {
+	var exists *publish.ExistsError
+	if errors.As(err, &exists) {
 		return fmt.Errorf("output file %q was created while processing (use -f to overwrite)", outputFile)
 	}
 	return err
@@ -586,67 +570,69 @@ func expandInputPaths(inputs []string, op string) ([]string, error) {
 	return files, nil
 }
 
+// helpText is the CLI help. Keeping it as one literal makes the wording
+// reviewable as a block and impossible to drift line by line.
+const helpText = `Usage: cfo -e <file...>
+       cfo -d <file...>
+       cfo -e <file> -o <out>.cfo
+       cfo -e -o <out>.cfo           (reads from stdin)
+
+Flags:
+  -e                Encrypt — each input file produces <name>.cfo
+  -d                Decrypt — each .cfo file produces its original name
+  -o <file>         Output filename (use - for stdout)
+  -s, --secret-file <file>
+                    Decrypt: read the secret from a file instead of the
+                    terminal (keeps it out of shell history and scrollback)
+  -b, --base64      Wrap encrypted output in base64 armor (BEGIN/END markers,
+                    68-char lines) for easy copy/paste; also accepts armored
+                    input for decryption
+  -i, --interactive Launch the full-screen terminal UI
+  -q, --quiet       Suppress all non-error output
+  -f, --force       Overwrite output file if it already exists
+  -h, --help        Show this help text
+  -v, --version     Show version information
+
+Examples:
+  cfo -e document.pdf                Encrypt document.pdf → document.pdf.cfo
+  cfo -e *.txt                       Encrypt all .txt files (skips .cfo files)
+  cfo -d document.pdf.cfo            Decrypt (prompts for the generated secret)
+  cfo -d *.cfo                       Decrypt all .cfo files
+  cfo -e backup.tar -o archive.cfo   Encrypt to a custom output name
+  cfo -e secret.txt --base64         Encrypt to armored base64 .cfo output
+  echo 'Hello' | cfo -e -o out.cfo   Encrypt from stdin
+  cfo -d file.cfo -o -               Decrypt to stdout
+  cfo -d file.cfo -s secret.txt      Decrypt using a secret stored in a file
+  cfo                                 Launch the terminal UI (no flags)
+
+Exit codes:
+  0  success
+  1  usage or I/O error
+  2  the secret did not authenticate the file
+  3  not a valid .cfo file, unsupported version, or corrupt/tampered data
+
+Notes:
+  The generated secret is a 256-bit key shown as RFC 4648 Base32 with a
+  dash every four characters — copy it as shown; it cannot be recovered.
+  Dashes are optional when entering it; secret files are decoded the same way.
+  With -o -, the generated secret is written to stderr so that it never
+  shares the stdout stream that carries the ciphertext.
+  Keys are derived per file with HKDF-SHA256; there is no password KDF to tune.
+  The .cfo file reveals the exact plaintext size and the segment count, and it
+  does not hide the existence of encrypted data. The original filename is not
+  stored inside the file; it is visible only because .cfo is appended to it.
+  Anyone holding the secret can decrypt and forge files: the format proves
+  integrity, not who created a file.
+  File format details: see FILEFORMAT.MD
+`
+
 // showHelp prints the help text to stdout.
 func showHelp() {
 	// Mirror the TUI menu header: "cfo <version> (<commit>) — ...".
-	verLine := fmt.Sprintf("cfo %s", Version)
+	verLine := "cfo " + Version
 	if GitCommit != "none" && GitCommit != "" {
-		verLine += fmt.Sprintf(" (%s)", GitCommit)
+		verLine += " (" + GitCommit + ")"
 	}
 	verLine += " — encrypt and decrypt files with AES-256-GCM and HKDF-SHA256."
-	fmt.Printf("%s\n\n", verLine)
-
-	fmt.Println("Usage: cfo -e <file...>")
-	fmt.Println("       cfo -d <file...>")
-	fmt.Println("       cfo -e <file> -o <out>.cfo")
-	fmt.Println("       cfo -e -o <out>.cfo           (reads from stdin)")
-
-	fmt.Println("\nFlags:")
-	fmt.Println("  -e                Encrypt — each input file produces <name>.cfo")
-	fmt.Println("  -d                Decrypt — each .cfo file produces its original name")
-	fmt.Println("  -o <file>         Output filename (use - for stdout)")
-	fmt.Println("  -s, --secret-file <file>")
-	fmt.Println("                    Decrypt: read the secret from a file instead of the")
-	fmt.Println("                    terminal (keeps it out of shell history and scrollback)")
-	fmt.Println("  -b, --base64      Wrap encrypted output in base64 armor (BEGIN/END markers,")
-	fmt.Println("                    68-char lines) for easy copy/paste; also accepts armored")
-	fmt.Println("                    input for decryption")
-	fmt.Println("  -i, --interactive Launch the full-screen terminal UI")
-	fmt.Println("  -q, --quiet       Suppress all non-error output")
-	fmt.Println("  -f, --force       Overwrite output file if it already exists")
-	fmt.Println("  -h, --help        Show this help text")
-	fmt.Println("  -v, --version     Show version information")
-
-	fmt.Println("\nExamples:")
-	fmt.Println("  cfo -e document.pdf                Encrypt document.pdf → document.pdf.cfo")
-	fmt.Println("  cfo -e *.txt                       Encrypt all .txt files (skips .cfo files)")
-	fmt.Println("  cfo -d document.pdf.cfo            Decrypt (prompts for the generated secret)")
-	fmt.Println("  cfo -d *.cfo                       Decrypt all .cfo files")
-	fmt.Println("  cfo -e backup.tar -o archive.cfo   Encrypt to a custom output name")
-	fmt.Println("  cfo -e secret.txt --base64         Encrypt to armored base64 .cfo output")
-	fmt.Println("  echo 'Hello' | cfo -e -o out.cfo   Encrypt from stdin")
-	fmt.Println("  cfo -d file.cfo -o -               Decrypt to stdout")
-	fmt.Println("  cfo -d file.cfo -s secret.txt      Decrypt using a secret stored in a file")
-	fmt.Println("  cfo                                 Launch the terminal UI (no flags)")
-
-	fmt.Println("\nExit codes:")
-	fmt.Println("  0  success")
-	fmt.Println("  1  usage or I/O error")
-	fmt.Println("  2  the secret did not authenticate the file")
-	fmt.Println("  3  not a valid .cfo file, unsupported version, or corrupt/tampered data")
-
-	fmt.Println("\nNotes:")
-	fmt.Println("  The generated secret is a 256-bit key shown as RFC 4648 Base32 with a")
-	fmt.Println("  dash every four characters — copy it as shown; it cannot be recovered.")
-	fmt.Println("  Dashes are optional when entering it; secret files are decoded the same way.")
-	fmt.Println("  With -o -, the generated secret is written to stderr so that it never")
-	fmt.Println("  shares the stdout stream that carries the ciphertext.")
-	fmt.Println("  Keys are derived per file with HKDF-SHA256; there is no password KDF to tune.")
-	fmt.Println("  The .cfo file reveals the exact plaintext size and the segment count, and it")
-	fmt.Println("  does not hide the existence of encrypted data. The original filename is not")
-	fmt.Println("  stored inside the file; it is visible only because .cfo is appended to it.")
-	fmt.Println("  Anyone holding the secret can decrypt and forge files: the format proves")
-	fmt.Println("  integrity, not who created a file.")
-	fmt.Println("  File format details: see FILEFORMAT.MD")
-	fmt.Println()
+	fmt.Print(verLine + "\n\n" + helpText + "\n")
 }

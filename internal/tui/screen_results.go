@@ -233,7 +233,7 @@ func (m ResultsModel) View() string {
 		statusStyle = successStyle
 	}
 
-	b.WriteString(resultsTitleStyle.Render(fmt.Sprintf("%s — %s", strings.Title(m.operation), statusStyle.Render(status))))
+	b.WriteString(resultsTitleStyle.Render(fmt.Sprintf("%s — %s", operationTitle(m.operation), statusStyle.Render(status))))
 	b.WriteString("\n")
 	// Blank line separating the screen title from the heading below it.
 	b.WriteString("\n")
@@ -299,8 +299,7 @@ func (m Model) updateResults(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	switch key.String() {
 	case "esc":
-		m.screen = ScreenMainMenu
-		m.mainMenu = NewMainMenuModel(m.version, m.gitCommit)
+		m.returnToMenu()
 		m.resetWorkflow()
 		return m, nil
 

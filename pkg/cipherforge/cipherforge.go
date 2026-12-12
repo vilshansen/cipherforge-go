@@ -14,8 +14,7 @@
 //
 //   - Constructor convention: Go has no constructors. The convention is a
 //     `NewT()` function that returns `*T`. Multiple constructors get
-//     different names: `NewEncrypter`, `NewEncrypterWithParams`,
-//     `NewEncrypterWithMasterKey`. There's no overloading.
+//     different names: `NewEncrypter`, `NewDecrypter`. There's no overloading.
 //
 //   - `bufio.NewReaderSize(r, size)` wraps an io.Reader with a buffer,
 //     like Java's `new BufferedInputStream(in, size)`. The buffered reader
@@ -86,23 +85,6 @@ type Encrypter struct {
 // and is responsible for zeroing it via `defer crypto.ZeroBytes(secret)`.
 func NewEncrypter(password []byte) *Encrypter {
 	return &Encrypter{password: password}
-}
-
-// NewEncrypterWithParams exists only for source compatibility with v6 callers,
-// which configured Argon2id parameters. v7 has no configurable KDF parameters:
-// the secret is generated 262-bit random material and file keys come straight
-// from HKDF.
-//
-// Passing any non-nil params value is a programmer error, and Encrypt reports
-// it rather than silently ignoring it — dropping a caller's hardening intent
-// without a signal is exactly the failure mode this function used to have.
-//
-// Deprecated: use NewEncrypter.
-func NewEncrypterWithParams(password []byte, params any) *Encrypter {
-	if params != nil {
-		return &Encrypter{initErr: ErrParamsUnsupported}
-	}
-	return NewEncrypter(password)
 }
 
 // Encrypt reads plaintext from r, encrypts it in 1 MiB segments using
@@ -591,12 +573,6 @@ var ErrInvalidFormat = errors.New("invalid or corrupt .cfo file")
 // indicating wrong secret, tampered header, or corrupted file.
 var ErrAuthenticationFailed = fmt.Errorf("authentication failed")
 
-// ErrParamsUnsupported is returned by Encrypt when an Encrypter was built by the
-// deprecated NewEncrypterWithParams with non-nil parameters. v7 has no tunable
-// KDF, and silently dropping the parameters would turn a caller's hardening
-// intent into no hardening at all.
-var ErrParamsUnsupported = errors.New("v7 has no configurable KDF parameters: use NewEncrypter with a generated secret")
-
 // ErrWeakSecret is returned by Encrypt when the supplied secret is shorter than
 // crypto.MinSecretLength. It is refused because file keys come from HKDF, which
 // does not stretch low-entropy input: a short passphrase would produce a file
@@ -609,10 +585,10 @@ var ErrWeakSecret = fmt.Errorf("secret is shorter than %d bytes: file keys are d
 // exploit the lack of key commitment.
 var ErrKeyCommitmentFailed = fmt.Errorf("key commitment verification failed")
 
-// IsSecretError reports whether err means the supplied secret did not derive the
+// isSecretError reports whether err means the supplied secret did not derive the
 // file's keys, as opposed to the file itself being invalid or damaged. It is the
 // classification behind exit code 2.
-func IsSecretError(err error) bool {
+func isSecretError(err error) bool {
 	return errors.Is(err, ErrAuthenticationFailed) || errors.Is(err, ErrKeyCommitmentFailed)
 }
 

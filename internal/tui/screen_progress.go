@@ -26,7 +26,8 @@ import (
 // instead of replacing work the user never agreed to lose.
 func publishOutput(writePath, outputFile string, force bool) error {
 	err := publish.Publish(writePath, outputFile, force)
-	if errors.Is(err, publish.ErrExists) {
+	var exists *publish.ExistsError
+	if errors.As(err, &exists) {
 		return fmt.Errorf("output file %q appeared while processing, so it was left untouched and nothing was written", outputFile)
 	}
 	return err
@@ -70,7 +71,7 @@ func (m ProgressModel) Init() tea.Cmd     { return nil }
 func (m ProgressModel) View() string {
 	var b strings.Builder
 
-	b.WriteString(titleStyle.Render(fmt.Sprintf("%s — In Progress", strings.Title(m.operation))))
+	b.WriteString(titleStyle.Render(fmt.Sprintf("%s — In Progress", operationTitle(m.operation))))
 	b.WriteString("\n\n")
 	b.WriteString(fmt.Sprintf("    Input:   %s\n", m.inputFile))
 	b.WriteString(fmt.Sprintf("    Output:  %s\n", m.outputFile))

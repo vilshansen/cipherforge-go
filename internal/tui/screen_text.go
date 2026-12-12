@@ -220,8 +220,7 @@ func (m Model) updateTextInput(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switch key.String() {
 		case "y", "Y":
 			m.textInput.confirmDiscard = false
-			m.screen = ScreenMainMenu
-			m.mainMenu = NewMainMenuModel(m.version, m.gitCommit)
+			m.returnToMenu()
 			return m, nil
 		case "n", "N", "esc":
 			m.textInput.confirmDiscard = false
@@ -245,8 +244,7 @@ func (m Model) updateTextInput(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch key.String() {
 	case "esc":
 		if strings.TrimSpace(m.textInput.area.Value()) == "" {
-			m.screen = ScreenMainMenu
-			m.mainMenu = NewMainMenuModel(m.version, m.gitCommit)
+			m.returnToMenu()
 			return m, nil
 		}
 		m.textInput.confirmDiscard = true

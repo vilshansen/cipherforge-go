@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/vilshansen/cipherforge-go/internal/crypto"
+	"github.com/vilshansen/cipherforge-go/internal/naming"
 )
 
 // PasswordModel handles generated secrets for encryption and secret entry for
@@ -60,7 +61,7 @@ func (m PasswordModel) Init() tea.Cmd {
 func (m PasswordModel) View() string {
 	var b strings.Builder
 
-	b.WriteString(titleStyle.Render(fmt.Sprintf("%s — Password", strings.Title(m.operation))))
+	b.WriteString(titleStyle.Render(fmt.Sprintf("%s — Password", operationTitle(m.operation))))
 	b.WriteString("\n")
 
 	if !m.textMode {
@@ -259,7 +260,7 @@ func (m Model) confirmPassword() (tea.Model, tea.Cmd) {
 
 	if !m.textMode {
 		if m.outputFile == "" {
-			m.outputFile = deriveOutputPathTUI(m.operation, m.inputFile)
+			m.outputFile = naming.OutputPath(m.operation, m.inputFile)
 		}
 		// Refuse to replace an existing file without asking. The CLI requires -f
 		// for this and the TUI has no -f, so the user must confirm explicitly:
@@ -308,12 +309,3 @@ func (m *PasswordModel) regenerate() {
 	crypto.ZeroBytes(key)
 }
 
-func deriveOutputPathTUI(operation, inputFile string) string {
-	if operation == "encrypt" {
-		return inputFile + ".cfo"
-	}
-	if strings.HasSuffix(inputFile, ".cfo") {
-		return strings.TrimSuffix(inputFile, ".cfo")
-	}
-	return inputFile + ".dec"
-}

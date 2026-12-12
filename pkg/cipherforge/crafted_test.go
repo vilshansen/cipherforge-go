@@ -308,7 +308,7 @@ func TestWrongSecretIsAnAuthenticationFailure(t *testing.T) {
 	if !errors.Is(err, ErrAuthenticationFailed) {
 		t.Fatalf("error = %v, want ErrAuthenticationFailed", err)
 	}
-	if !IsSecretError(err) {
+	if !isSecretError(err) {
 		t.Fatal("a trailer-authentication failure must be classified as a secret error")
 	}
 	if len(got) != 0 {
@@ -330,7 +330,7 @@ func TestPayloadTamperingIsInvalidFormat(t *testing.T) {
 	if !errors.Is(err, ErrInvalidFormat) {
 		t.Fatalf("error = %v, want ErrInvalidFormat", err)
 	}
-	if IsSecretError(err) {
+	if isSecretError(err) {
 		t.Fatal("payload tampering must not be classified as a secret error")
 	}
 }
@@ -381,37 +381,6 @@ func TestEncryptRejectsShortSecret(t *testing.T) {
 	}
 	if out.Len() != 0 {
 		t.Fatalf("a rejected encryption wrote %d bytes", out.Len())
-	}
-}
-
-func TestEncryptRejectsLegacyKDFParams(t *testing.T) {
-	// v6 callers passed Argon2 parameters. v7 and v8 have no tunable KDF, and
-	// the constructor must refuse them loudly instead of producing an
-	// unstretched file.
-	var out bytes.Buffer
-	err := NewEncrypterWithParams([]byte(craftedSecretLiteral), struct{ Memory uint32 }{}).
-		Encrypt(bytes.NewReader([]byte("x")), &out, nil)
-	if !errors.Is(err, ErrParamsUnsupported) {
-		t.Fatalf("error = %v, want ErrParamsUnsupported", err)
-	}
-	if out.Len() != 0 {
-		t.Fatalf("a rejected encryption wrote %d bytes", out.Len())
-	}
-}
-
-func TestLegacyParamsConstructorAcceptsNil(t *testing.T) {
-	secret := []byte(craftedSecretLiteral)
-	var out bytes.Buffer
-	if err := NewEncrypterWithParams(secret, nil).Encrypt(bytes.NewReader([]byte("ok")), &out, nil); err != nil {
-		t.Fatalf("nil params must behave like NewEncrypter: %v", err)
-	}
-
-	got, err := decryptBytes(out.Bytes(), secret)
-	if err != nil {
-		t.Fatalf("decrypt: %v", err)
-	}
-	if string(got) != "ok" {
-		t.Fatalf("got %q", got)
 	}
 }
 

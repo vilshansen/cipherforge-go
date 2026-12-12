@@ -36,28 +36,6 @@ func TestBuildResults(t *testing.T) {
 	}
 }
 
-func TestDeriveOutputPathTUI(t *testing.T) {
-	tests := []struct {
-		op    string
-		input string
-		want  string
-	}{
-		{"encrypt", "doc.pdf", "doc.pdf.cfo"},
-		{"decrypt", "doc.pdf.cfo", "doc.pdf"},
-		{"decrypt", "doc.pdf", "doc.pdf.dec"},
-		{"encrypt", "file", "file.cfo"},
-		{"decrypt", "archive.tar.gz.cfo", "archive.tar.gz"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.op+"_"+tt.input, func(t *testing.T) {
-			got := deriveOutputPathTUI(tt.op, tt.input)
-			if got != tt.want {
-				t.Errorf("deriveOutputPathTUI(%q, %q) = %q, want %q", tt.op, tt.input, got, tt.want)
-			}
-		})
-	}
-}
-
 func TestPasswordEscReturnsToTextInput(t *testing.T) {
 	m := Model{
 		screen:        ScreenPassword,
