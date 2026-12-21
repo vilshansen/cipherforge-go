@@ -1,0 +1,1491 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cipherforge Studio (Format v9 • Binary v11)</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+          colors: {
+            slatebg: '#0b0f17',
+            cardbg: '#111827',
+            panelbg: '#0f172a',
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      background-color: #0b0f17;
+      color: #e2e8f0;
+      font-family: 'Inter', system-ui, sans-serif;
+    }
+
+    /* Custom subtle scrollbars for monospace outputs */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+
+    /* Subtle pulse for toast notifications */
+    @keyframes fadeSlideUp {
+      0% { opacity: 0; transform: translateY(10px); }
+      100% { opacity: 1; transform: translateY(0); }
+    }
+    .toast-anim {
+      animation: fadeSlideUp 0.2s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-[#0b0f17] text-slate-200 selection:bg-cyan-500/30 selection:text-cyan-200">
+
+  <!-- Top Navigation Header -->
+  <header class="border-b border-slate-800/80 bg-[#0d1320]/90 backdrop-blur sticky top-0 z-30">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-cyan-500/20 to-emerald-500/20 border border-cyan-500/30 flex items-center justify-center text-cyan-400">
+          <!-- Shield / Lock Inline SVG -->
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-sm sm:text-base font-semibold tracking-tight text-white">Cipherforge Studio</h1>
+          <p class="text-[11px] text-slate-400 font-mono flex items-center gap-1.5">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block"></span>
+            Format v9 &bull; Binary v11 &bull; AES-256-GCM &bull; HKDF-SHA256
+          </p>
+        </div>
+      </div>
+
+      <a
+        href="https://github.com/vilshansen/cipherforge-go"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-mono text-slate-300 hover:text-white bg-slate-900/90 hover:bg-slate-800 border border-slate-800 transition"
+      >
+        cipherforge-go
+      </a>
+    </div>
+  </header>
+
+  <!-- Main Content Container -->
+  <main class="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- Browser Crypto API Availability Banner (Hidden if supported) -->
+    <div id="crypto-warning" class="hidden rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-xs text-amber-200">
+      <strong>Notice:</strong> <code>window.crypto.subtle</code> is unavailable in this context (usually requires HTTPS or localhost). Web Crypto operations require a secure context.
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- CIPHERFORGE v9 STUDIO                                     -->
+    <!-- ========================================================= -->
+    <section id="tab-cipherforge" class="space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-semibold text-white flex items-center gap-2">
+            Cipherforge
+            <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-cyan-500/15 border border-cyan-500/30 text-cyan-300">.cfo v9</span>
+            <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-emerald-300">bin v11</span>
+          </h2>
+          <p class="text-xs text-slate-400 mt-0.5">
+            Client-side <span class="font-mono text-slate-300">AES-256-GCM + HKDF-SHA256</span> encryptor &amp; decryptor for Cipherforge v11 (format v9) with RFC 4880 §6.1 CRC-24 armor, trailer HMAC, and key commitment.
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+          <!-- Mode Switcher: Decrypt / Encrypt -->
+          <div class="inline-flex bg-slate-900 border border-slate-700/80 rounded-lg p-0.5">
+            <button id="cf-mode-decrypt" type="button" class="px-3.5 py-1.5 rounded-md text-xs font-medium bg-cyan-600 text-white transition cursor-pointer">
+              Decrypt
+            </button>
+            <button id="cf-mode-encrypt" type="button" class="px-3.5 py-1.5 rounded-md text-xs font-medium text-slate-400 hover:text-slate-200 transition cursor-pointer">
+              Encrypt
+            </button>
+          </div>
+          <button id="cf-demo-btn" class="inline-flex items-center justify-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-medium bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 transition cursor-pointer">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"></path><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>
+            Self-Test
+          </button>
+        </div>
+      </div>
+
+      <!-- Secret Key Input Card -->
+      <div class="bg-[#111827] border border-slate-800 rounded-xl p-4 sm:p-5 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <label for="cf-secret-input" class="text-xs font-semibold text-slate-200">
+            Secret Key <span class="font-normal text-slate-400">(minimum 32 bytes / 256 bits)</span>
+          </label>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="cf-gen-key-btn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-medium bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/30 transition cursor-pointer">
+              <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"></path></svg>
+              Generate Random Key
+            </button>
+            <button id="cf-toggle-key-vis-btn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700/80 transition cursor-pointer">
+              Hide Key
+            </button>
+            <button type="button" data-copy-target="cf-secret-input" class="copy-btn inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700/80 transition cursor-pointer">
+              <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+              Copy Key
+            </button>
+            <button id="cf-clear-key-btn" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-slate-200 border border-slate-800 transition cursor-pointer">
+              Clear
+            </button>
+            <div class="inline-flex bg-slate-900 border border-slate-700/80 rounded-lg p-0.5">
+              <button id="cf-secret-mode-b32" class="px-3 py-1 rounded-md text-xs font-medium bg-slate-800 text-white transition">RFC 4648 Base32</button>
+              <button id="cf-secret-mode-hex" class="px-3 py-1 rounded-md text-xs font-medium text-slate-400 hover:text-slate-200 transition">Raw Hex</button>
+            </div>
+          </div>
+        </div>
+        <input
+          id="cf-secret-input"
+          type="text"
+          spellcheck="false"
+          autocomplete="off"
+          autocapitalize="off"
+          autocorrect="off"
+          data-lpignore="true"
+          placeholder="Paste RFC 4648 Base32 secret (spaces, hyphens, case & padding ignored)..."
+          class="w-full rounded-lg bg-[#0b0f17] border border-slate-700/80 focus:border-cyan-500/60 focus:ring-1 focus:ring-cyan-500/40 outline-none px-3 py-2.5 font-mono text-xs text-cyan-100 placeholder-slate-500"
+        />
+        <div class="flex items-center justify-between text-[11px] font-mono text-slate-400">
+          <span id="cf-secret-hint">Waiting for secret input...</span>
+          <span id="cf-secret-len" class="text-slate-500">0 bytes</span>
+        </div>
+      </div>
+
+      <!-- ========================================================= -->
+      <!-- DECRYPT PANEL                                             -->
+      <!-- ========================================================= -->
+      <div id="cf-decrypt-panel" class="space-y-6">
+      <!-- Encrypted File Input Card (Armor Textarea + Drag & Drop / File Picker) -->
+      <div class="bg-[#111827] border border-slate-800 rounded-xl p-4 sm:p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-xs font-semibold text-slate-200">Encrypted <code>.cfo</code> Payload</h3>
+            <p class="text-[11px] text-slate-400">Paste ASCII-armored text below or drop/select either an armored ASCII or raw binary <code>.cfo</code> file.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <input id="cf-file-input" type="file" class="hidden" accept=".cfo,.asc,.txt,application/octet-stream,text/plain" />
+            <button id="cf-file-picker-btn" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+              Choose File
+            </button>
+            <button id="cf-clear-btn" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-slate-200 border border-slate-800 transition">
+              Clear
+            </button>
+          </div>
+        </div>
+
+        <!-- Drag & Drop Zone -->
+        <div id="cf-dropzone" class="rounded-xl border-2 border-dashed border-slate-700/80 hover:border-cyan-500/50 bg-[#0b0f17] p-3 transition-colors space-y-2">
+          <div id="cf-loaded-file-banner" class="hidden flex items-center justify-between rounded-lg bg-cyan-500/10 border border-cyan-500/30 px-3 py-2 text-xs font-mono text-cyan-200">
+            <span id="cf-loaded-file-info" class="truncate"></span>
+            <button id="cf-remove-file-btn" class="ml-3 text-[11px] text-slate-300 hover:text-white underline shrink-0">Use textarea</button>
+          </div>
+          <textarea
+            id="cf-armor-input"
+            rows="6"
+            spellcheck="false"
+            placeholder="-----BEGIN CIPHERFORGE MESSAGE-----&#10;...&#10;=XXXX&#10;-----END CIPHERFORGE MESSAGE-----&#10;&#10;(or drag & drop a .cfo file here)"
+            class="w-full bg-transparent outline-none font-mono text-[11px] sm:text-xs text-slate-200 placeholder-slate-500 resize-y leading-relaxed"
+          ></textarea>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <button id="cf-decrypt-btn" class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg text-xs font-semibold bg-cyan-600 hover:bg-cyan-500 text-white transition shadow-sm cursor-pointer">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 9.9-1"></path></svg>
+            Verify &amp; Decrypt .cfo
+          </button>
+          <span id="cf-overall-status" class="text-xs font-mono text-slate-400"></span>
+        </div>
+      </div>
+
+      <!-- Verification Checklist & Metadata Grid -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <!-- Step-by-Step Verification Checklist -->
+        <div class="bg-[#111827] border border-slate-800 rounded-xl p-4 sm:p-5 space-y-3">
+          <h3 class="text-sm font-semibold text-white">Verification Pipeline</h3>
+          <ul id="cf-checklist" class="space-y-2 text-xs font-mono">
+            <li data-step="armor" class="flex items-center justify-between gap-2 rounded-lg bg-[#0b0f17] border border-slate-800 px-3 py-2">
+              <span class="text-slate-300">1. Armor &amp; CRC-24 Check</span>
+              <span class="cf-badge px-2 py-0.5 rounded text-[10px] bg-slate-800 text-slate-400 border border-slate-700">IDLE</span>
+            </li>
+            <li data-step="header" class="flex items-center justify-between gap-2 rounded-lg bg-[#0b0f17] border border-slate-800 px-3 py-2">
+              <span class="text-slate-300">2. Header / Magic / Version v9</span>
+              <span class="cf-badge px-2 py-0.5 rounded text-[10px] bg-slate-800 text-slate-400 border border-slate-700">IDLE</span>
+            </li>
+            <li data-step="hkdf" class="flex items-center justify-between gap-2 rounded-lg bg-[#0b0f17] border border-slate-800 px-3 py-2">
+              <span class="text-slate-300">3. HKDF-SHA256 (96 bytes)</span>
+              <span class="cf-badge px-2 py-0.5 rounded text-[10px] bg-slate-800 text-slate-400 border border-slate-700">IDLE</span>
+            </li>
+            <li data-step="trailer" class="flex items-center justify-between gap-2 rounded-lg bg-[#0b0f17] border border-slate-800 px-3 py-2">
+              <span class="text-slate-300">4. Trailer HMAC-SHA256</span>
+              <span class="cf-badge px-2 py-0.5 rounded text-[10px] bg-slate-800 text-slate-400 border border-slate-700">IDLE</span>
+            </li>
+            <li data-step="commit" class="flex items-center justify-between gap-2 rounded-lg bg-[#0b0f17] border border-slate-800 px-3 py-2">
+              <span class="text-slate-300">5. Key Commitment HMAC</span>
+              <span class="cf-badge px-2 py-0.5 rounded text-[10px] bg-slate-800 text-slate-400 border border-slate-700">IDLE</span>
+            </li>
+            <li data-step="segments" class="flex items-center justify-between gap-2 rounded-lg bg-[#0b0f17] border border-slate-800 px-3 py-2">
+              <span class="text-slate-300">6. Segment AES-256-GCM Open</span>
+              <span class="cf-badge px-2 py-0.5 rounded text-[10px] bg-slate-800 text-slate-400 border border-slate-700">IDLE</span>
+            </li>
+          </ul>
+          <div id="cf-error-box" class="hidden rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2.5 text-xs font-mono text-rose-300 break-words"></div>
+        </div>
+
+        <!-- Parsed File Metadata -->
+        <div class="bg-[#111827] border border-slate-800 rounded-xl p-4 sm:p-5 space-y-3">
+          <h3 class="text-sm font-semibold text-white">Parsed v9 Metadata</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-mono">
+            <div class="rounded-lg bg-[#0b0f17] border border-slate-800 p-3 space-y-1 sm:col-span-2">
+              <div class="text-[10px] uppercase tracking-wider text-slate-400">File Salt (16 bytes)</div>
+              <div id="cf-meta-salt" class="text-cyan-200 break-all">—</div>
+            </div>
+            <div class="rounded-lg bg-[#0b0f17] border border-slate-800 p-3 space-y-1">
+              <div class="text-[10px] uppercase tracking-wider text-slate-400">Nonce Prefix (4 bytes)</div>
+              <div id="cf-meta-nonce" class="text-emerald-200 break-all">—</div>
+            </div>
+            <div class="rounded-lg bg-[#0b0f17] border border-slate-800 p-3 space-y-1">
+              <div class="text-[10px] uppercase tracking-wider text-slate-400">Segment Count</div>
+              <div id="cf-meta-segments" class="text-white">—</div>
+            </div>
+            <div class="rounded-lg bg-[#0b0f17] border border-slate-800 p-3 space-y-1">
+              <div class="text-[10px] uppercase tracking-wider text-slate-400">Binary File Size</div>
+              <div id="cf-meta-filesize" class="text-slate-200">—</div>
+            </div>
+            <div class="rounded-lg bg-[#0b0f17] border border-slate-800 p-3 space-y-1">
+              <div class="text-[10px] uppercase tracking-wider text-slate-400">Exact Plaintext Length</div>
+              <div id="cf-meta-ptsize" class="text-emerald-300">—</div>
+            </div>
+          </div>
+          <p class="text-[11px] text-slate-500 font-mono">
+            Formula: fileSize - 35 (header) - 72 (trailer) - 24 &times; segmentCount
+          </p>
+        </div>
+      </div>
+
+      <!-- Decrypted Output Card -->
+      <div class="bg-[#111827] border border-slate-800 rounded-xl p-4 sm:p-5 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-sm font-semibold text-white">Decrypted Plaintext Preview (UTF-8)</h3>
+          <div class="flex items-center gap-2">
+            <button data-copy-target="cf-plaintext-out" class="copy-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 transition">
+              Copy Text
+            </button>
+            <button id="cf-download-btn" disabled class="px-3.5 py-1.5 rounded-lg text-xs font-medium bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-white transition">
+              Download Decrypted File
+            </button>
+          </div>
+        </div>
+        <pre id="cf-plaintext-out" class="rounded-lg bg-[#0b0f17] border border-slate-800 p-4 font-mono text-xs text-emerald-100 whitespace-pre-wrap break-words min-h-[96px] max-h-80 overflow-y-auto">Decrypted output will appear here after all v9 verification checks pass.</pre>
+      </div>
+      </div>
+
+      <!-- ========================================================= -->
+      <!-- ENCRYPT PANEL                                             -->
+      <!-- ========================================================= -->
+      <div id="cf-encrypt-panel" class="hidden space-y-6">
+        <!-- Plaintext Input Card -->
+        <div class="bg-[#111827] border border-slate-800 rounded-xl p-4 sm:p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-xs font-semibold text-slate-200">Plaintext Message or File</h3>
+              <p class="text-[11px] text-slate-400">Type a message below or drop/select any file to encrypt with Cipherforge v9.</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <input id="cf-enc-file-input" type="file" class="hidden" />
+              <button id="cf-enc-file-picker-btn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition cursor-pointer">
+                Choose File
+              </button>
+              <button id="cf-enc-clear-btn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-slate-200 border border-slate-800 transition cursor-pointer">
+                Clear
+              </button>
+            </div>
+          </div>
+
+          <div id="cf-enc-dropzone" class="rounded-xl border-2 border-dashed border-slate-700/80 hover:border-cyan-500/50 bg-[#0b0f17] p-3 transition-colors space-y-2">
+            <div id="cf-enc-loaded-banner" class="hidden flex items-center justify-between rounded-lg bg-cyan-500/10 border border-cyan-500/30 px-3 py-2 text-xs font-mono text-cyan-200">
+              <span id="cf-enc-loaded-info" class="truncate"></span>
+              <button id="cf-enc-remove-file-btn" type="button" class="ml-3 text-[11px] text-slate-300 hover:text-white underline shrink-0 cursor-pointer">Use textarea</button>
+            </div>
+            <textarea
+              id="cf-enc-plaintext-input"
+              rows="6"
+              placeholder="Enter text to encrypt with Cipherforge v9 (or drag & drop any file here)..."
+              class="w-full bg-transparent outline-none font-mono text-xs text-slate-200 placeholder-slate-500 resize-y leading-relaxed"
+            ></textarea>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <button id="cf-encrypt-btn" type="button" class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition shadow-sm cursor-pointer">
+              <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+              Encrypt to .cfo v9
+            </button>
+            <span id="cf-enc-status" class="text-xs font-mono text-slate-400"></span>
+          </div>
+          <div id="cf-enc-error-box" class="hidden rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2.5 text-xs font-mono text-rose-300 break-words"></div>
+        </div>
+
+        <!-- Encrypted Output Card -->
+        <div class="bg-[#111827] border border-slate-800 rounded-xl p-4 sm:p-5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-semibold text-white">ASCII-Armored Cipherforge Output</h3>
+              <p id="cf-enc-meta" class="text-[11px] font-mono text-slate-400">No encrypted output yet.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button data-copy-target="cf-enc-armor-out" class="copy-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 transition cursor-pointer">
+                Copy Armor
+              </button>
+              <button id="cf-enc-dl-armor-btn" type="button" disabled class="px-3 py-1.5 rounded-lg text-xs font-medium bg-cyan-600 hover:bg-cyan-500 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-white transition cursor-pointer">
+                Download .cfo.asc
+              </button>
+              <button id="cf-enc-dl-bin-btn" type="button" disabled class="px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-white transition cursor-pointer">
+                Download .cfo
+              </button>
+              <button id="cf-enc-send-to-dec-btn" type="button" disabled class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 disabled:bg-slate-900 disabled:text-slate-600 disabled:cursor-not-allowed text-cyan-300 border border-slate-700 transition cursor-pointer">
+                Open in Decryptor
+              </button>
+            </div>
+          </div>
+          <pre id="cf-enc-armor-out" class="rounded-lg bg-[#0b0f17] border border-slate-800 p-4 font-mono text-[11px] sm:text-xs text-cyan-100 whitespace-pre-wrap break-all min-h-[120px] max-h-80 overflow-y-auto">Encrypted ASCII armor will appear here.</pre>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Minimal Privacy Footer -->
+  <footer class="border-t border-slate-800/80 bg-[#0d1320]/60 mt-auto">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] font-mono text-slate-500">
+      <span>All encryption &amp; decryption runs 100% locally in your browser via Web Crypto API. No data leaves this device.</span>
+      <span>Format v9 &bull; Binary v11 &bull; RFC 4880 CRC-24</span>
+    </div>
+  </footer>
+
+  <!-- Toast Notification Container -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden toast-anim px-4 py-2.5 rounded-lg bg-slate-800 border border-cyan-500/40 text-xs font-medium text-cyan-200 shadow-lg"></div>
+
+  <script>
+    // =========================================================================
+    // 1. Utility Helpers (Hex, Base64, UTF-8, Clipboard, Toast)
+    // =========================================================================
+    const textEncoder = new TextEncoder();
+    const textDecoder = new TextDecoder('utf-8', { fatal: false });
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(el._timer);
+      el._timer = setTimeout(() => el.classList.add('hidden'), 2000);
+    }
+
+    function bytesToHex(bytes, spaced = false) {
+      const arr = Array.from(bytes, b => b.toString(16).padStart(2, '0'));
+      return spaced ? arr.join(' ') : arr.join('');
+    }
+
+    function hexToBytes(hex) {
+      const clean = hex.replace(/[^0-9a-fA-F]/g, '');
+      if (clean.length % 2 !== 0) {
+        throw new Error('Hex string must have an even number of characters.');
+      }
+      const bytes = new Uint8Array(clean.length / 2);
+      for (let i = 0; i < clean.length; i += 2) {
+        bytes[i / 2] = parseInt(clean.slice(i, i + 2), 16);
+      }
+      return bytes;
+    }
+
+    function bytesToBase64(bytes) {
+      let binary = '';
+      for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+      return btoa(binary);
+    }
+
+    function base64ToBytes(b64) {
+      const clean = b64.replace(/\s+/g, '');
+      const binary = atob(clean);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      return bytes;
+    }
+
+    function randomBytes(length) {
+      const arr = new Uint8Array(length);
+      window.crypto.getRandomValues(arr);
+      return arr;
+    }
+
+    // Best-effort zeroing of sensitive byte buffers after use
+    function zeroize(...arrays) {
+      for (const arr of arrays) {
+        if (arr && typeof arr.fill === 'function') {
+          arr.fill(0);
+        }
+      }
+    }
+
+    function setButtonBusy(btn, busy, busyText) {
+      if (!btn) return;
+      if (busy) {
+        if (!btn.dataset.origHtml) btn.dataset.origHtml = btn.innerHTML;
+        btn.disabled = true;
+        btn.classList.add('opacity-70', 'cursor-wait');
+        if (busyText) btn.textContent = busyText;
+      } else {
+        btn.disabled = false;
+        btn.classList.remove('opacity-70', 'cursor-wait');
+        if (btn.dataset.origHtml) btn.innerHTML = btn.dataset.origHtml;
+      }
+    }
+
+    async function copyTextFromElement(id) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      const text = (el.value !== undefined ? el.value : el.textContent).trim();
+      if (!text) return;
+
+      const isSecret = id === 'cf-secret-input';
+      const successMsg = isSecret ? 'Secret key copied to clipboard' : 'Copied to clipboard';
+
+      if (navigator.clipboard && window.isSecureContext) {
+        try {
+          await navigator.clipboard.writeText(text);
+          showToast(successMsg);
+          return;
+        } catch (_) {
+          // Fall back to execCommand below
+        }
+      }
+
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast(successMsg);
+      } catch (err) {
+        showToast('Copy failed');
+      }
+      document.body.removeChild(ta);
+    }
+
+    document.querySelectorAll('.copy-btn').forEach(btn => {
+      btn.addEventListener('click', () => copyTextFromElement(btn.dataset.copyTarget));
+    });
+
+    // Check SubtleCrypto availability
+    if (!window.crypto || !window.crypto.subtle) {
+      document.getElementById('crypto-warning').classList.remove('hidden');
+    }
+
+    // =========================================================================
+    // 2. Base32 (RFC 4648) Helpers for Cipherforge Secrets
+    // =========================================================================
+    const RFC4648_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+
+    function encodeBase32(bytes, alphabet, padding = false) {
+      let bits = 0;
+      let value = 0;
+      let output = '';
+
+      for (let i = 0; i < bytes.length; i++) {
+        value = (value << 8) | bytes[i];
+        bits += 8;
+        while (bits >= 5) {
+          output += alphabet[(value >>> (bits - 5)) & 31];
+          bits -= 5;
+        }
+      }
+      if (bits > 0) {
+        output += alphabet[(value << (5 - bits)) & 31];
+      }
+      if (padding) {
+        while (output.length % 8 !== 0) output += '=';
+      }
+      return output;
+    }
+
+    function decodeRFC4648(str) {
+      const clean = str.toUpperCase().replace(/=+$/, '').replace(/\s+/g, '');
+      let bits = 0;
+      let value = 0;
+      const out = [];
+      for (const ch of clean) {
+        const idx = RFC4648_ALPHABET.indexOf(ch);
+        if (idx === -1) throw new Error(`Invalid RFC 4648 character: '${ch}'`);
+        value = (value << 5) | idx;
+        bits += 5;
+        if (bits >= 8) {
+          out.push((value >>> (bits - 8)) & 255);
+          bits -= 8;
+        }
+      }
+      return new Uint8Array(out);
+    }
+
+    function groupString(str, size) {
+      if (!size || size <= 0) return str;
+      const regex = new RegExp(`.{1,${size}}`, 'g');
+      return (str.match(regex) || []).join('-');
+    }
+
+    // =========================================================================
+    // 3. Cipherforge v9 (.cfo) Decryptor & Demo Encryptor
+    // =========================================================================
+    const CF_MAGIC = new Uint8Array([0xC1, 0x50, 0x48, 0x52, 0x46, 0x30, 0x52, 0x47, 0x45]); // "C1PHRF0RGE"
+    const CF_VERSION = 9;
+    const CF_SUITE_AES256_GCM = 1;
+    const CF_HEADER_LEN = 35;
+    const CF_TRAILER_LEN = 72;
+    const CF_MIN_FILE_LEN = CF_HEADER_LEN + CF_TRAILER_LEN; // 107 bytes
+    const CF_MAX_SEG_CT_LEN = 1048592; // 1 MiB + 16-byte GCM tag
+    const CF_MIN_SEG_CT_LEN = 16;      // 16-byte GCM tag for empty segment
+    const CF_MAX_SEGMENT_SIZE = 1048576; // 1 MiB plaintext per segment
+    const CF_MAX_SEGMENTS = 0x100000000; // 2^32
+
+    const CF_INFO_KEY = 'cipherforge-file-key-v3';
+    const CF_CTX_TRAILER = 'cipherforge-trailer-hmac-v9-aes256-gcm';
+    const CF_CTX_COMMIT = 'cipherforge-commitment-v4';
+    const CF_MAX_ARMOR_BYTES = 256 * 1024 * 1024; // 256 MiB guard matching Go armor.MaxInputSize
+
+    let cfSecretMode = 'base32'; // 'base32' | 'hex'
+    let cfLoadedBinary = null;   // Uint8Array if user drops/selects a raw binary file
+    let cfLoadedFileName = 'decrypted_output.bin';
+    let cfDecryptedBytes = null;
+
+    // Encrypt mode state
+    let cfEncFileBytes = null;
+    let cfEncFileName = 'message.txt';
+    let cfEncryptedBytes = null;
+    let cfEncryptedArmor = '';
+
+    // Constant-time byte array comparison
+    function constantTimeEqual(a, b) {
+      if (a.length !== b.length) return false;
+      let diff = 0;
+      for (let i = 0; i < a.length; i++) {
+        diff |= a[i] ^ b[i];
+      }
+      return diff === 0;
+    }
+
+    function concatBytes(...arrays) {
+      const total = arrays.reduce((acc, arr) => acc + arr.length, 0);
+      const out = new Uint8Array(total);
+      let offset = 0;
+      for (const arr of arrays) {
+        out.set(arr, offset);
+        offset += arr.length;
+      }
+      return out;
+    }
+
+    function uint64ToBE(n) {
+      const buf = new Uint8Array(8);
+      const view = new DataView(buf.buffer);
+      view.setBigUint64(0, BigInt(n), false);
+      return buf;
+    }
+
+    function readUint64BE(bytes, offset) {
+      const view = new DataView(bytes.buffer, bytes.byteOffset + offset, 8);
+      return view.getBigUint64(0, false);
+    }
+
+    // RFC 4880 §6.1 CRC-24 matching cipherforge-go armor package
+    // Parameters: init = 0xB704CE, poly = 0x864CFB (computed over unwrapped Base64 ASCII body bytes)
+    function crc24(bytes) {
+      let crc = 0xB704CE;
+      for (let i = 0; i < bytes.length; i++) {
+        crc ^= bytes[i] << 16;
+        for (let j = 0; j < 8; j++) {
+          crc <<= 1;
+          if (crc & 0x1000000) {
+            crc ^= 0x864CFB;
+          }
+        }
+        crc &= 0xFFFFFF;
+      }
+      return crc & 0xFFFFFF;
+    }
+
+    function encodeCRC24Base64(val) {
+      const b = new Uint8Array([(val >> 16) & 0xFF, (val >> 8) & 0xFF, val & 0xFF]);
+      return bytesToBase64(b);
+    }
+
+    function wrapBase64(b64, lineLen = 68) {
+      const lines = [];
+      for (let i = 0; i < b64.length; i += lineLen) {
+        lines.push(b64.slice(i, i + lineLen));
+      }
+      return lines.join('\n');
+    }
+
+    function armorCipherforge(bytes) {
+      const rawB64 = bytesToBase64(bytes);
+      const wrappedB64 = wrapBase64(rawB64, 68);
+      const checksum = encodeCRC24Base64(crc24(textEncoder.encode(rawB64)));
+      return [
+        '-----BEGIN CIPHERFORGE MESSAGE-----',
+        'Version: Cipherforge 11 (Web)',
+        'Download: https://github.com/vilshansen/cipherforge-go',
+        '',
+        wrappedB64,
+        `=${checksum}`,
+        '-----END CIPHERFORGE MESSAGE-----'
+      ].join('\n');
+    }
+
+    // Parse Cipherforge ASCII armor matching Go armorBody + DecodeBytes logic
+    function parseArmor(text) {
+      const trimmed = text.trim();
+      if (!trimmed) throw new Error('Input payload is empty.');
+      if (trimmed.length > CF_MAX_ARMOR_BYTES) {
+        throw new Error('Armored input exceeds the 256 MiB limit; decrypt the binary .cfo instead.');
+      }
+      if (!trimmed.startsWith('-----BEGIN')) {
+        throw new Error('Input is not armored (missing "-----BEGIN CIPHERFORGE MESSAGE-----" header).');
+      }
+
+      const lines = trimmed.split('\n');
+      let inBody = false;
+      let seenBlank = false;
+      const bodyLines = [];
+      let crcStr = null;
+
+      for (const rawLine of lines) {
+        const line = rawLine.trim();
+        if (line.startsWith('-----BEGIN')) {
+          inBody = true;
+        } else if (line.startsWith('-----END')) {
+          inBody = false;
+        } else if (inBody && line === '') {
+          seenBlank = true;
+        } else if (inBody && seenBlank && line.startsWith('=')) {
+          crcStr = line.slice(1);
+        } else if (inBody && seenBlank) {
+          bodyLines.push(line);
+        } else if (inBody && !seenBlank && !line.includes(':')) {
+          // No blank separator seen yet: treat base64-looking lines as body while skipping header lines
+          bodyLines.push(line);
+        }
+      }
+
+      const b64Clean = bodyLines.join('');
+      if (!b64Clean) throw new Error('No Base64 payload found in armor.');
+
+      let crcStatus = 'none';
+      if (crcStr !== null && crcStr !== '') {
+        const expected = encodeCRC24Base64(crc24(textEncoder.encode(b64Clean)));
+        if (crcStr !== expected) {
+          throw new Error(`CRC-24 checksum mismatch (got =${crcStr}, expected =${expected}). Payload may be corrupted.`);
+        }
+        crcStatus = 'valid';
+      }
+
+      let bytes;
+      try {
+        bytes = base64ToBytes(b64Clean);
+      } catch (e) {
+        throw new Error('Failed to Base64-decode armored payload.');
+      }
+
+      return { bytes, crcStatus, crcStr };
+    }
+
+    async function deriveCipherforgeKeys(secret, fileSalt) {
+      const baseKey = await crypto.subtle.importKey('raw', secret, 'HKDF', false, ['deriveBits']);
+      const rawBits = await crypto.subtle.deriveBits(
+        {
+          name: 'HKDF',
+          hash: 'SHA-256',
+          salt: fileSalt,
+          info: textEncoder.encode(CF_INFO_KEY)
+        },
+        baseKey,
+        96 * 8
+      );
+      const raw = new Uint8Array(rawBits);
+      return {
+        encKey: raw.slice(0, 32),
+        macKey: raw.slice(32, 64),
+        commitKey: raw.slice(64, 96)
+      };
+    }
+
+    async function computeHmacSha256(keyBytes, dataBytes) {
+      const hmacKey = await crypto.subtle.importKey(
+        'raw',
+        keyBytes,
+        { name: 'HMAC', hash: 'SHA-256' },
+        false,
+        ['sign']
+      );
+      const sig = await crypto.subtle.sign('HMAC', hmacKey, dataBytes);
+      return new Uint8Array(sig);
+    }
+
+    function parseSecretInput() {
+      const rawVal = document.getElementById('cf-secret-input').value.trim();
+      if (!rawVal) return { bytes: null, error: null };
+
+      if (cfSecretMode === 'base32') {
+        const cleaned = rawVal.toUpperCase().replace(/[\s-]+/g, '').replace(/=+$/, '');
+        if (!cleaned) return { bytes: null, error: null };
+        const bytes = decodeRFC4648(cleaned);
+        return { bytes, error: null };
+      } else {
+        const bytes = hexToBytes(rawVal);
+        return { bytes, error: null };
+      }
+    }
+
+    function updateCfSecretHint() {
+      const hint = document.getElementById('cf-secret-hint');
+      const lenEl = document.getElementById('cf-secret-len');
+      try {
+        const { bytes } = parseSecretInput();
+        if (!bytes) {
+          hint.textContent = 'Waiting for secret input...';
+          hint.className = 'text-slate-400';
+          lenEl.textContent = '0 bytes';
+          lenEl.className = 'text-slate-500';
+          return;
+        }
+        lenEl.textContent = `${bytes.length} bytes (${bytes.length * 8} bits)`;
+        if (bytes.length < 32) {
+          hint.textContent = 'Secret must be at least 32 bytes (256 bits).';
+          hint.className = 'text-amber-400';
+          lenEl.className = 'text-amber-400';
+        } else {
+          hint.textContent = 'Valid secret length.';
+          hint.className = 'text-emerald-400';
+          lenEl.className = 'text-emerald-400';
+        }
+      } catch (e) {
+        hint.textContent = e.message;
+        hint.className = 'text-rose-400';
+        lenEl.textContent = 'invalid';
+        lenEl.className = 'text-rose-400';
+      }
+    }
+
+    function setCfSecretMode(mode) {
+      cfSecretMode = mode;
+      document.getElementById('cf-secret-mode-b32').className = mode === 'base32'
+        ? 'px-3 py-1 rounded-md text-xs font-medium bg-slate-800 text-white transition'
+        : 'px-3 py-1 rounded-md text-xs font-medium text-slate-400 hover:text-slate-200 transition';
+      document.getElementById('cf-secret-mode-hex').className = mode === 'hex'
+        ? 'px-3 py-1 rounded-md text-xs font-medium bg-slate-800 text-white transition'
+        : 'px-3 py-1 rounded-md text-xs font-medium text-slate-400 hover:text-slate-200 transition';
+      document.getElementById('cf-secret-input').placeholder = mode === 'base32'
+        ? 'Paste RFC 4648 Base32 secret (spaces, hyphens, case & padding ignored)...'
+        : 'Paste raw hex secret (at least 64 hex chars / 32 bytes)...';
+      updateCfSecretHint();
+    }
+
+    function setStepBadge(step, status, label) {
+      const li = document.querySelector(`#cf-checklist li[data-step="${step}"]`);
+      if (!li) return;
+      const badge = li.querySelector('.cf-badge');
+      badge.className = 'cf-badge px-2 py-0.5 rounded text-[10px] border';
+      if (status === 'pass') {
+        badge.classList.add('bg-emerald-500/15', 'text-emerald-300', 'border-emerald-500/30');
+        badge.textContent = label || 'PASS';
+      } else if (status === 'fail') {
+        badge.classList.add('bg-rose-500/15', 'text-rose-300', 'border-rose-500/30');
+        badge.textContent = label || 'FAIL';
+      } else if (status === 'skip') {
+        badge.classList.add('bg-cyan-500/15', 'text-cyan-300', 'border-cyan-500/30');
+        badge.textContent = label || 'BINARY';
+      } else {
+        badge.classList.add('bg-slate-800', 'text-slate-400', 'border-slate-700');
+        badge.textContent = label || 'IDLE';
+      }
+    }
+
+    function resetCfChecklist() {
+      ['armor', 'header', 'hkdf', 'trailer', 'commit', 'segments'].forEach(s => setStepBadge(s, 'idle', 'IDLE'));
+      document.getElementById('cf-error-box').classList.add('hidden');
+      document.getElementById('cf-error-box').textContent = '';
+      document.getElementById('cf-overall-status').textContent = '';
+      document.getElementById('cf-meta-salt').textContent = '—';
+      document.getElementById('cf-meta-nonce').textContent = '—';
+      document.getElementById('cf-meta-segments').textContent = '—';
+      document.getElementById('cf-meta-filesize').textContent = '—';
+      document.getElementById('cf-meta-ptsize').textContent = '—';
+      document.getElementById('cf-download-btn').disabled = true;
+      cfDecryptedBytes = null;
+    }
+
+    function showCfError(msg) {
+      const box = document.getElementById('cf-error-box');
+      box.textContent = msg;
+      box.classList.remove('hidden');
+      const statusEl = document.getElementById('cf-overall-status');
+      statusEl.textContent = 'Verification failed';
+      statusEl.className = 'text-xs font-mono text-rose-400';
+    }
+
+    // Encrypt helper matching the exact Cipherforge v9 spec (for the Demo button)
+    async function encryptCipherforgeV9(secretBytes, plaintextBytes) {
+      const fileSalt = randomBytes(16);
+      const noncePrefix = randomBytes(4);
+
+      const header = new Uint8Array(CF_HEADER_LEN);
+      header.set(CF_MAGIC, 0);
+      const hView = new DataView(header.buffer);
+      hView.setUint32(9, CF_VERSION, false);
+      header[13] = CF_SUITE_AES256_GCM;
+      header[14] = 0; // reserved flags
+      header.set(fileSalt, 15);
+      header.set(noncePrefix, 31);
+
+      const { encKey, macKey, commitKey } = await deriveCipherforgeKeys(secretBytes, fileSalt);
+      const aesKey = await crypto.subtle.importKey('raw', encKey, { name: 'AES-GCM' }, false, ['encrypt']);
+
+      try {
+        const segments = [];
+        let segIndex = 0;
+        for (let offset = 0; offset < plaintextBytes.length; offset += CF_MAX_SEGMENT_SIZE) {
+          const chunk = plaintextBytes.slice(offset, offset + CF_MAX_SEGMENT_SIZE);
+          const idxBytes = uint64ToBE(segIndex);
+          const nonce = concatBytes(noncePrefix, idxBytes);
+          const ctBuf = await crypto.subtle.encrypt(
+            { name: 'AES-GCM', iv: nonce, additionalData: idxBytes, tagLength: 128 },
+            aesKey,
+            chunk
+          );
+          const ctBytes = new Uint8Array(ctBuf);
+          segments.push(uint64ToBE(ctBytes.length));
+          segments.push(ctBytes);
+          segIndex++;
+        }
+
+        const segCountBytes = uint64ToBE(segIndex);
+        const trailerHmac = await computeHmacSha256(
+          macKey,
+          concatBytes(textEncoder.encode(CF_CTX_TRAILER), header, segCountBytes)
+        );
+        const keyCommit = await computeHmacSha256(
+          commitKey,
+          concatBytes(textEncoder.encode(CF_CTX_COMMIT), header)
+        );
+
+        return concatBytes(header, ...segments, segCountBytes, trailerHmac, keyCommit);
+      } finally {
+        zeroize(encKey, macKey, commitKey);
+      }
+    }
+
+    // Full Cipherforge v9 Verification & Decryption Pipeline
+    async function runCipherforgeDecrypt() {
+      const decBtn = document.getElementById('cf-decrypt-btn');
+      setButtonBusy(decBtn, true, 'Verifying & Decrypting...');
+      try {
+        await runCipherforgeDecryptInner();
+      } finally {
+        setButtonBusy(decBtn, false);
+      }
+    }
+
+    async function runCipherforgeDecryptInner() {
+      resetCfChecklist();
+
+      if (!window.crypto || !window.crypto.subtle) {
+        showCfError('Web Crypto API (window.crypto.subtle) is required for HKDF, HMAC, and AES-GCM.');
+        return;
+      }
+
+      let secretBytes;
+      try {
+        secretBytes = parseSecretInput().bytes;
+      } catch (e) {
+        showCfError(`Invalid secret: ${e.message}`);
+        return;
+      }
+      if (!secretBytes || secretBytes.length < 32) {
+        showCfError('Secret must be at least 32 bytes (256 bits).');
+        return;
+      }
+
+      // Step 1: Parse Armor / Binary Payload
+      let fileBytes;
+      try {
+        if (cfLoadedBinary) {
+          fileBytes = cfLoadedBinary;
+          setStepBadge('armor', 'skip', 'RAW BINARY');
+        } else {
+          const armorText = document.getElementById('cf-armor-input').value;
+          const parsed = parseArmor(armorText);
+          fileBytes = parsed.bytes;
+          if (parsed.crcStatus === 'valid') {
+            setStepBadge('armor', 'pass', `CRC-24 OK (=${parsed.crcStr})`);
+          } else {
+            setStepBadge('armor', 'pass', 'DECODED (NO CRC)');
+          }
+        }
+      } catch (e) {
+        setStepBadge('armor', 'fail', 'ERROR');
+        showCfError(e.message);
+        return;
+      }
+
+      document.getElementById('cf-meta-filesize').textContent = `${fileBytes.length} bytes`;
+
+      // Step 2: Validate minimum length and 35-byte header
+      if (fileBytes.length < CF_MIN_FILE_LEN) {
+        setStepBadge('header', 'fail', 'TOO SHORT');
+        showCfError(`File too short: ${fileBytes.length} bytes (minimum is ${CF_MIN_FILE_LEN} bytes for header + trailer).`);
+        return;
+      }
+
+      const header = fileBytes.slice(0, CF_HEADER_LEN);
+      const magic = header.slice(0, 9);
+      if (!constantTimeEqual(magic, CF_MAGIC)) {
+        setStepBadge('header', 'fail', 'BAD MAGIC');
+        showCfError(`Invalid magic bytes: ${bytesToHex(magic, true).toUpperCase()}`);
+        return;
+      }
+
+      const hView = new DataView(header.buffer, header.byteOffset, header.byteLength);
+      const version = hView.getUint32(9, false);
+      if (version !== CF_VERSION) {
+        setStepBadge('header', 'fail', `VERSION ${version}`);
+        showCfError(`unsupported file version: got v${version}, expected v9.`);
+        return;
+      }
+
+      const suite = header[13];
+      if (suite !== CF_SUITE_AES256_GCM) {
+        setStepBadge('header', 'fail', `BAD SUITE`);
+        showCfError(`Unsupported cipher suite: ${suite} (expected 1 = AES-256-GCM).`);
+        return;
+      }
+
+      const flags = header[14];
+      if (flags !== 0) {
+        setStepBadge('header', 'fail', `BAD FLAGS`);
+        showCfError(`Invalid reserved flags byte: 0x${flags.toString(16).padStart(2, '0')} (must be 0x00).`);
+        return;
+      }
+
+      const fileSalt = header.slice(15, 31);
+      const noncePrefix = header.slice(31, 35);
+      document.getElementById('cf-meta-salt').textContent = bytesToHex(fileSalt, false);
+      document.getElementById('cf-meta-nonce').textContent = bytesToHex(noncePrefix, false);
+      setStepBadge('header', 'pass', 'VALID v9');
+
+      // Step 3: Derive 96 bytes via HKDF-SHA256
+      let keys;
+      try {
+        keys = await deriveCipherforgeKeys(secretBytes, fileSalt);
+        setStepBadge('hkdf', 'pass', 'DERIVED');
+      } catch (e) {
+        setStepBadge('hkdf', 'fail', 'ERROR');
+        showCfError(`HKDF-SHA256 derivation failed: ${e.message}`);
+        return;
+      }
+
+      // Parse 72-byte trailer at EOF
+      const trailerStart = fileBytes.length - CF_TRAILER_LEN;
+      const trailer = fileBytes.slice(trailerStart);
+      const segCountBig = readUint64BE(trailer, 0);
+      if (segCountBig > BigInt(CF_MAX_SEGMENTS)) {
+        setStepBadge('trailer', 'fail', 'SEG LIMIT');
+        showCfError(`Segment count (${segCountBig.toString()}) exceeds maximum allowed (2^32).`);
+        return;
+      }
+      const segmentCount = Number(segCountBig);
+      const trailerSegCountBytes = trailer.slice(0, 8);
+      const expectedTrailerHmac = trailer.slice(8, 40);
+      const expectedKeyCommit = trailer.slice(40, 72);
+
+      document.getElementById('cf-meta-segments').textContent = segmentCount.toString();
+      const exactPtSize = fileBytes.length - CF_HEADER_LEN - CF_TRAILER_LEN - 24 * segmentCount;
+      document.getElementById('cf-meta-ptsize').textContent = exactPtSize >= 0 ? `${exactPtSize} bytes` : 'invalid';
+
+      // Step 4: Verify Trailer HMAC-SHA256 (constant-time)
+      const actualTrailerHmac = await computeHmacSha256(
+        keys.macKey,
+        concatBytes(textEncoder.encode(CF_CTX_TRAILER), header, trailerSegCountBytes)
+      );
+      if (!constantTimeEqual(actualTrailerHmac, expectedTrailerHmac)) {
+        setStepBadge('trailer', 'fail', 'MISMATCH');
+        showCfError('Trailer HMAC-SHA256 verification failed. Header, segment count, or secret is invalid.');
+        return;
+      }
+      setStepBadge('trailer', 'pass', 'AUTHENTIC');
+
+      // Step 5: Verify Key Commitment HMAC-SHA256 (constant-time)
+      const actualKeyCommit = await computeHmacSha256(
+        keys.commitKey,
+        concatBytes(textEncoder.encode(CF_CTX_COMMIT), header)
+      );
+      if (!constantTimeEqual(actualKeyCommit, expectedKeyCommit)) {
+        setStepBadge('commit', 'fail', 'MISMATCH');
+        showCfError('Key commitment verification failed. Wrong secret for this file.');
+        return;
+      }
+      setStepBadge('commit', 'pass', 'COMMITTED');
+
+      // Step 6: Decrypt segments in [35 .. EOF-72]
+      const payload = fileBytes.slice(CF_HEADER_LEN, trailerStart);
+      let cursor = 0;
+      const plaintextChunks = [];
+
+      try {
+        const aesKey = await crypto.subtle.importKey('raw', keys.encKey, { name: 'AES-GCM' }, false, ['decrypt']);
+
+        for (let i = 0; i < segmentCount; i++) {
+          if (cursor + 8 > payload.length) {
+            throw new Error(`Truncated payload while reading length of segment ${i}.`);
+          }
+          const ctLenBig = readUint64BE(payload, cursor);
+          cursor += 8;
+
+          if (ctLenBig < BigInt(CF_MIN_SEG_CT_LEN) || ctLenBig > BigInt(CF_MAX_SEG_CT_LEN)) {
+            throw new Error(`Invalid ciphertext length (${ctLenBig.toString()}) at segment ${i}.`);
+          }
+          const ctLen = Number(ctLenBig);
+          if (cursor + ctLen > payload.length) {
+            throw new Error(`Truncated payload inside segment ${i} ciphertext.`);
+          }
+
+          const ctBytes = payload.slice(cursor, cursor + ctLen);
+          cursor += ctLen;
+
+          const idxBytes = uint64ToBE(i);
+          const nonce = concatBytes(noncePrefix, idxBytes);
+
+          const ptBuf = await crypto.subtle.decrypt(
+            { name: 'AES-GCM', iv: nonce, additionalData: idxBytes, tagLength: 128 },
+            aesKey,
+            ctBytes
+          );
+          plaintextChunks.push(new Uint8Array(ptBuf));
+        }
+
+        if (cursor !== payload.length) {
+          throw new Error(`Unexpected trailing payload bytes (${payload.length - cursor} unread bytes after ${segmentCount} segments).`);
+        }
+
+        setStepBadge('segments', 'pass', `${segmentCount} OK`);
+      } catch (e) {
+        setStepBadge('segments', 'fail', 'FAILED');
+        showCfError(`Segment decryption failed: ${e.message}`);
+        return;
+      } finally {
+        zeroize(secretBytes, keys.encKey, keys.macKey, keys.commitKey);
+      }
+
+      cfDecryptedBytes = concatBytes(...plaintextChunks);
+      const previewEl = document.getElementById('cf-plaintext-out');
+      const isLarge = cfDecryptedBytes.length > 512 * 1024;
+      const sample = cfDecryptedBytes.slice(0, Math.min(cfDecryptedBytes.length, 4096));
+      let looksBinary = false;
+      for (let i = 0; i < sample.length; i++) {
+        if (sample[i] === 0) {
+          looksBinary = true;
+          break;
+        }
+      }
+      if (cfDecryptedBytes.length === 0) {
+        previewEl.textContent = '(empty 0-byte file)';
+      } else if (looksBinary || isLarge) {
+        previewEl.textContent = `[Binary or large file (${cfDecryptedBytes.length} bytes) — preview skipped for safety. Click "Download Decrypted File" to save it.]`;
+      } else {
+        previewEl.textContent = textDecoder.decode(cfDecryptedBytes);
+      }
+      document.getElementById('cf-download-btn').disabled = false;
+
+      const statusEl = document.getElementById('cf-overall-status');
+      statusEl.textContent = `Verified & decrypted ${cfDecryptedBytes.length} bytes`;
+      statusEl.className = 'text-xs font-mono text-emerald-400';
+      showToast('Cipherforge v9 decryption succeeded');
+    }
+
+    // Load binary or ASCII armored file from File API
+    function handleCfFile(file) {
+      if (!file) return;
+      const baseName = file.name.replace(/\.(cfo|asc)$/i, '');
+      cfLoadedFileName = baseName && baseName !== file.name ? baseName : `${file.name}.decrypted`;
+
+      const reader = new FileReader();
+      reader.onload = () => {
+        const buf = new Uint8Array(reader.result);
+        // Detect if file starts with "-----BEGIN" in ASCII
+        const head = textDecoder.decode(buf.slice(0, 16));
+        if (head.trimStart().startsWith('-----BEGIN')) {
+          cfLoadedBinary = null;
+          document.getElementById('cf-armor-input').value = textDecoder.decode(buf);
+          document.getElementById('cf-loaded-file-banner').classList.add('hidden');
+          showToast(`Loaded ASCII-armored file: ${file.name}`);
+        } else {
+          cfLoadedBinary = buf;
+          document.getElementById('cf-loaded-file-info').textContent = `Binary file loaded: ${file.name} (${buf.length} bytes)`;
+          document.getElementById('cf-loaded-file-banner').classList.remove('hidden');
+          showToast(`Loaded raw binary .cfo: ${file.name}`);
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    // Wire Cipherforge v9 UI Events
+    function setCfPanelMode(mode) {
+      const isDecrypt = mode === 'decrypt';
+      document.getElementById('cf-decrypt-panel').classList.toggle('hidden', !isDecrypt);
+      document.getElementById('cf-encrypt-panel').classList.toggle('hidden', isDecrypt);
+      document.getElementById('cf-mode-decrypt').className = isDecrypt
+        ? 'px-3.5 py-1.5 rounded-md text-xs font-medium bg-cyan-600 text-white transition cursor-pointer'
+        : 'px-3.5 py-1.5 rounded-md text-xs font-medium text-slate-400 hover:text-slate-200 transition cursor-pointer';
+      document.getElementById('cf-mode-encrypt').className = !isDecrypt
+        ? 'px-3.5 py-1.5 rounded-md text-xs font-medium bg-emerald-600 text-white transition cursor-pointer'
+        : 'px-3.5 py-1.5 rounded-md text-xs font-medium text-slate-400 hover:text-slate-200 transition cursor-pointer';
+    }
+
+    document.getElementById('cf-mode-decrypt').addEventListener('click', () => setCfPanelMode('decrypt'));
+    document.getElementById('cf-mode-encrypt').addEventListener('click', () => setCfPanelMode('encrypt'));
+
+    document.getElementById('cf-gen-key-btn').addEventListener('click', () => {
+      const secret = randomBytes(32);
+      const input = document.getElementById('cf-secret-input');
+      if (cfSecretMode === 'base32') {
+        input.value = groupString(encodeBase32(secret, RFC4648_ALPHABET, false), 4);
+      } else {
+        input.value = bytesToHex(secret, false);
+      }
+      zeroize(secret);
+      updateCfSecretHint();
+      showToast('Generated 256-bit random key');
+    });
+
+    document.getElementById('cf-toggle-key-vis-btn').addEventListener('click', (e) => {
+      const input = document.getElementById('cf-secret-input');
+      const isHidden = input.type === 'password';
+      input.type = isHidden ? 'text' : 'password';
+      e.currentTarget.textContent = isHidden ? 'Hide Key' : 'Show Key';
+    });
+
+    document.getElementById('cf-clear-key-btn').addEventListener('click', () => {
+      const input = document.getElementById('cf-secret-input');
+      input.value = '';
+      updateCfSecretHint();
+      showToast('Secret key cleared');
+    });
+
+    document.getElementById('cf-secret-mode-b32').addEventListener('click', () => setCfSecretMode('base32'));
+    document.getElementById('cf-secret-mode-hex').addEventListener('click', () => setCfSecretMode('hex'));
+    document.getElementById('cf-secret-input').addEventListener('input', updateCfSecretHint);
+    document.getElementById('cf-decrypt-btn').addEventListener('click', runCipherforgeDecrypt);
+
+    document.getElementById('cf-file-picker-btn').addEventListener('click', () => {
+      document.getElementById('cf-file-input').click();
+    });
+    document.getElementById('cf-file-input').addEventListener('change', (e) => {
+      if (e.target.files && e.target.files[0]) handleCfFile(e.target.files[0]);
+      e.target.value = '';
+    });
+
+    document.getElementById('cf-remove-file-btn').addEventListener('click', () => {
+      cfLoadedBinary = null;
+      cfLoadedFileName = 'decrypted_output.bin';
+      document.getElementById('cf-loaded-file-banner').classList.add('hidden');
+      showToast('Switched back to armored text input');
+    });
+
+    document.getElementById('cf-clear-btn').addEventListener('click', () => {
+      cfLoadedBinary = null;
+      cfLoadedFileName = 'decrypted_output.bin';
+      document.getElementById('cf-loaded-file-banner').classList.add('hidden');
+      document.getElementById('cf-armor-input').value = '';
+      document.getElementById('cf-plaintext-out').textContent = 'Decrypted output will appear here after all v9 verification checks pass.';
+      resetCfChecklist();
+      showToast('Cleared decryptor');
+    });
+
+    const cfDropzone = document.getElementById('cf-dropzone');
+    ['dragenter', 'dragover'].forEach(ev => {
+      cfDropzone.addEventListener(ev, (e) => {
+        e.preventDefault();
+        cfDropzone.classList.add('border-cyan-400', 'bg-cyan-500/5');
+      });
+    });
+    ['dragleave', 'drop'].forEach(ev => {
+      cfDropzone.addEventListener(ev, (e) => {
+        e.preventDefault();
+        cfDropzone.classList.remove('border-cyan-400', 'bg-cyan-500/5');
+      });
+    });
+    cfDropzone.addEventListener('drop', (e) => {
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
+        handleCfFile(e.dataTransfer.files[0]);
+      }
+    });
+
+    // Self-Test button: encrypts a fresh sample message and runs full verification + decryption
+    document.getElementById('cf-demo-btn').addEventListener('click', async () => {
+      try {
+        setCfPanelMode('decrypt');
+        const secret = randomBytes(32);
+        const secretB32 = encodeBase32(secret, RFC4648_ALPHABET, false);
+        const sampleMsg = [
+          'Cipherforge v9 Self-Test',
+          '------------------------',
+          'All checks passed! The browser encrypted, armored, verified, and decrypted:',
+          '  • RFC 4880 §6.1 CRC-24 armor checksum',
+          '  • 35-byte v9 header (magic, version 9, suite 1, flags 0)',
+          '  • HKDF-SHA256 96-byte expansion into encKey, macKey, commitKey',
+          '  • Trailer HMAC-SHA256 & Key Commitment HMAC-SHA256',
+          '  • AES-256-GCM segment decryption with index-only AAD',
+          '',
+          `Executed at: ${new Date().toISOString()}`
+        ].join('\n');
+
+        const cfoBytes = await encryptCipherforgeV9(secret, textEncoder.encode(sampleMsg));
+        const armored = armorCipherforge(cfoBytes);
+
+        cfLoadedBinary = null;
+        cfLoadedFileName = 'cipherforge_selftest.txt';
+        document.getElementById('cf-loaded-file-banner').classList.add('hidden');
+        setCfSecretMode('base32');
+        document.getElementById('cf-secret-input').value = groupString(secretB32, 4);
+        updateCfSecretHint();
+        document.getElementById('cf-armor-input').value = armored;
+
+        await runCipherforgeDecrypt();
+      } catch (e) {
+        showCfError(`Self-test failed: ${e.message}`);
+      }
+    });
+
+    // Download decrypted bytes
+    document.getElementById('cf-download-btn').addEventListener('click', () => {
+      if (!cfDecryptedBytes) return;
+      const blob = new Blob([cfDecryptedBytes], { type: 'application/octet-stream' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = cfLoadedFileName || 'decrypted_output.bin';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    });
+
+    // =========================================================================
+    // 4. Encrypt Panel Logic
+    // =========================================================================
+    function showCfEncError(msg) {
+      const box = document.getElementById('cf-enc-error-box');
+      box.textContent = msg;
+      box.classList.remove('hidden');
+      const statusEl = document.getElementById('cf-enc-status');
+      statusEl.textContent = 'Encryption failed';
+      statusEl.className = 'text-xs font-mono text-rose-400';
+    }
+
+    function clearCfEncError() {
+      const box = document.getElementById('cf-enc-error-box');
+      box.textContent = '';
+      box.classList.add('hidden');
+    }
+
+    function handleCfEncFile(file) {
+      if (!file) return;
+      cfEncFileName = file.name;
+      const reader = new FileReader();
+      reader.onload = () => {
+        cfEncFileBytes = new Uint8Array(reader.result);
+        document.getElementById('cf-enc-loaded-info').textContent = `File loaded: ${file.name} (${cfEncFileBytes.length} bytes)`;
+        document.getElementById('cf-enc-loaded-banner').classList.remove('hidden');
+        showToast(`Loaded file for encryption: ${file.name}`);
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    async function runCipherforgeEncrypt() {
+      const encBtn = document.getElementById('cf-encrypt-btn');
+      setButtonBusy(encBtn, true, 'Encrypting...');
+      try {
+        await runCipherforgeEncryptInner();
+      } finally {
+        setButtonBusy(encBtn, false);
+      }
+    }
+
+    async function runCipherforgeEncryptInner() {
+      clearCfEncError();
+      if (!window.crypto || !window.crypto.subtle) {
+        showCfEncError('Web Crypto API (window.crypto.subtle) is required for encryption.');
+        return;
+      }
+
+      let secretBytes;
+      try {
+        secretBytes = parseSecretInput().bytes;
+      } catch (e) {
+        showCfEncError(`Invalid secret: ${e.message}`);
+        return;
+      }
+      if (!secretBytes || secretBytes.length < 32) {
+        showCfEncError('Secret must be at least 32 bytes (256 bits). Click "Generate Random Key" above if you need one.');
+        return;
+      }
+
+      const plaintextBytes = cfEncFileBytes
+        ? cfEncFileBytes
+        : textEncoder.encode(document.getElementById('cf-enc-plaintext-input').value);
+
+      try {
+        const cfoBytes = await encryptCipherforgeV9(secretBytes, plaintextBytes);
+        const armored = armorCipherforge(cfoBytes);
+
+        cfEncryptedBytes = cfoBytes;
+        cfEncryptedArmor = armored;
+
+        document.getElementById('cf-enc-armor-out').textContent = armored;
+        const segCount = Math.ceil(plaintextBytes.length / CF_MAX_SEGMENT_SIZE);
+        document.getElementById('cf-enc-meta').textContent =
+          `Plaintext: ${plaintextBytes.length} B • Binary .cfo: ${cfoBytes.length} B • Segments: ${segCount} • Armored: ${armored.length} chars`;
+        document.getElementById('cf-enc-dl-armor-btn').disabled = false;
+        document.getElementById('cf-enc-dl-bin-btn').disabled = false;
+        document.getElementById('cf-enc-send-to-dec-btn').disabled = false;
+
+        const statusEl = document.getElementById('cf-enc-status');
+        statusEl.textContent = `Encrypted ${plaintextBytes.length} bytes`;
+        statusEl.className = 'text-xs font-mono text-emerald-400';
+        showToast('Encrypted with Cipherforge v9!');
+      } catch (e) {
+        showCfEncError(`Encryption failed: ${e.message}`);
+      } finally {
+        zeroize(secretBytes);
+      }
+    }
+
+    document.getElementById('cf-encrypt-btn').addEventListener('click', runCipherforgeEncrypt);
+
+    document.getElementById('cf-enc-file-picker-btn').addEventListener('click', () => {
+      document.getElementById('cf-enc-file-input').click();
+    });
+    document.getElementById('cf-enc-file-input').addEventListener('change', (e) => {
+      if (e.target.files && e.target.files[0]) handleCfEncFile(e.target.files[0]);
+      e.target.value = '';
+    });
+    document.getElementById('cf-enc-remove-file-btn').addEventListener('click', () => {
+      cfEncFileBytes = null;
+      cfEncFileName = 'message.txt';
+      document.getElementById('cf-enc-loaded-banner').classList.add('hidden');
+    });
+    document.getElementById('cf-enc-clear-btn').addEventListener('click', () => {
+      cfEncFileBytes = null;
+      cfEncFileName = 'message.txt';
+      cfEncryptedBytes = null;
+      cfEncryptedArmor = '';
+      document.getElementById('cf-enc-loaded-banner').classList.add('hidden');
+      document.getElementById('cf-enc-plaintext-input').value = '';
+      document.getElementById('cf-enc-armor-out').textContent = 'Encrypted ASCII armor will appear here.';
+      document.getElementById('cf-enc-meta').textContent = 'No encrypted output yet.';
+      document.getElementById('cf-enc-status').textContent = '';
+      document.getElementById('cf-enc-dl-armor-btn').disabled = true;
+      document.getElementById('cf-enc-dl-bin-btn').disabled = true;
+      document.getElementById('cf-enc-send-to-dec-btn').disabled = true;
+      clearCfEncError();
+    });
+
+    const cfEncDropzone = document.getElementById('cf-enc-dropzone');
+    ['dragenter', 'dragover'].forEach(ev => {
+      cfEncDropzone.addEventListener(ev, (e) => {
+        e.preventDefault();
+        cfEncDropzone.classList.add('border-cyan-400', 'bg-cyan-500/5');
+      });
+    });
+    ['dragleave', 'drop'].forEach(ev => {
+      cfEncDropzone.addEventListener(ev, (e) => {
+        e.preventDefault();
+        cfEncDropzone.classList.remove('border-cyan-400', 'bg-cyan-500/5');
+      });
+    });
+    cfEncDropzone.addEventListener('drop', (e) => {
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
+        handleCfEncFile(e.dataTransfer.files[0]);
+      }
+    });
+
+    document.getElementById('cf-enc-dl-armor-btn').addEventListener('click', () => {
+      if (!cfEncryptedArmor) return;
+      const blob = new Blob([cfEncryptedArmor + '\n'], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${cfEncFileName || 'message'}.cfo.asc`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    });
+
+    document.getElementById('cf-enc-dl-bin-btn').addEventListener('click', () => {
+      if (!cfEncryptedBytes) return;
+      const blob = new Blob([cfEncryptedBytes], { type: 'application/octet-stream' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${cfEncFileName || 'message'}.cfo`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    });
+
+    document.getElementById('cf-enc-send-to-dec-btn').addEventListener('click', () => {
+      if (!cfEncryptedArmor) return;
+      cfLoadedBinary = null;
+      cfLoadedFileName = cfEncFileName || 'decrypted_output.bin';
+      document.getElementById('cf-loaded-file-banner').classList.add('hidden');
+      document.getElementById('cf-armor-input').value = cfEncryptedArmor;
+      setCfPanelMode('decrypt');
+      showToast('Loaded encrypted armor into Decryptor');
+    });
+
+    // =========================================================================
+    // Initialize App State
+    // =========================================================================
+    updateCfSecretHint();
+  </script>
+</body>
+</html>
