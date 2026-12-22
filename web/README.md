@@ -8,7 +8,10 @@
 
 Open it directly in a modern browser, or serve it over HTTPS/localhost. There
 is no build step, no package manager, and no network dependency: the
-stylesheets, scripts, and icon are all embedded in the one HTML file.
+stylesheets, scripts, and icon are all embedded in the one HTML file. **All
+JavaScript is inline** — the app plus the vendored OpenPGP.js and
+age-encryption libraries. There are no external script tags, ES-module
+imports, CDN scripts, web fonts, or runtime downloads.
 
 ## Features
 
@@ -80,8 +83,13 @@ bounded:
   ciphertext may be slightly larger).
 - Cipherforge keys must decode to exactly **32 bytes**, matching what the CLI
   accepts.
-- Armored input follows the CLI's 256 MiB text cap, but decoded ciphertext is
-  still subject to the 64 MiB plaintext limit.
+- Armored input is capped to the Base64 expansion of the maximum ciphertext
+  plus framing (about 85.5 MiB), and decoded ciphertext is still subject to
+  the 64 MiB plaintext limit.
+- Resource limits are enforced before expensive work: OpenPGP decompressed
+  messages are capped, Argon2 S2K memory is capped at 256 MiB, and age
+  decryption accepts scrypt work factors up to logN 18 (the age default) to
+  keep browser memory bounded.
 
 For larger Cipherforge files, use the streaming `cfo` CLI. For larger OpenPGP
 files, use GnuPG; for larger age files, use the `age` CLI. The browser edition
@@ -94,8 +102,9 @@ is intended for the sizes stated above.
 - The CSP pins the inline style and all three inline scripts (the app and the
   vendored age-encryption and OpenPGP.js builds) by SHA-256 hash, blocks every other resource
   type, and also allows `'wasm-unsafe-eval'` for OpenPGP.js's bundled optional
-  Argon2 S2K WebAssembly implementation. No external fonts, images, scripts,
-  or CDNs are used.
+  Argon2 S2K WebAssembly implementation. It also requires Trusted Types for
+  script sinks, and the app avoids `innerHTML`, `eval`, and inline handlers.
+  No external fonts, images, scripts, or CDNs are used.
 - Keys and passphrases are never written to storage or sent anywhere.
   Best-effort zeroing is applied to temporary byte buffers and decrypted
   session-key bytes; JavaScript strings and WebCrypto key handles cannot be
@@ -103,6 +112,26 @@ is intended for the sizes stated above.
 - The page code itself is part of your trusted computing base. If you serve
   it from a website, use HTTPS and appropriate response headers, or simply
   open the local file.
+
+## Serving over HTTP
+
+The page is designed to be opened as a local file; if hosted, serve it over
+HTTPS and add response headers such as:
+
+```text
+X-Content-Type-Options: nosniff
+Referrer-Policy: no-referrer
+X-Frame-Options: DENY
+Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Resource-Policy: same-origin
+Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), hid=()
+Cache-Control: no-store
+```
+
+Also send `Content-Security-Policy: frame-ancestors 'none'` as a header, since
+`frame-ancestors` is ignored when delivered in a meta tag. The page's own CSP
+meta tag continues to enforce the hash-pinned, network-free script and style
+policy.
 
 ## Vendored third-party code
 
@@ -138,6 +167,10 @@ update the matching `script-src` / `style-src` hash, otherwise the browser
 will refuse to execute the block. Do not add external scripts, stylesheets,
 fonts, or images; keep the file self-contained. If updating a vendored
 library build, also update its notice, license files, and CSP hash.
+
+Run `node web/verify.mjs` after any edit. It is dependency-free and verifies
+the CSP hashes, the three inline scripts, the absence of external
+subresources/inline style attributes, and the vendor notice hashes.
 
 `web/.gitattributes` marks `cipherforge_web.html` as `-text` so Git does not
 convert line endings on checkout: even a CRLF/LF change would alter the bytes

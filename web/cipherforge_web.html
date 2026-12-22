@@ -12,7 +12,7 @@
     network connection can load. If you edit the embedded style or script block,
     the matching hash must be recomputed or the browser will refuse to run it.
   -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-fqEe4eQWzj0+kMGdU/Q02B0jAqcdMyTeo/rGhrG4p04=' 'sha256-O6BdaM16LYr+Cw6CIOqrMcplxVzoYUy5tadI/Zh2F5I=' 'sha256-d0sIUcohPsIAIE+R7Ke9ApT8GvWo83xpbAIcjOHHj2w=' 'wasm-unsafe-eval'; style-src 'sha256-bacuoY2WJ0EdsRKLU+GZ87d4Rg+gab3dJKtasl3ykC8='; img-src data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-fqEe4eQWzj0+kMGdU/Q02B0jAqcdMyTeo/rGhrG4p04=' 'sha256-O6BdaM16LYr+Cw6CIOqrMcplxVzoYUy5tadI/Zh2F5I=' 'sha256-6VxDq4iUdw411D9qVBlR0ElUJl7iVxBEeS987qXODSw=' 'wasm-unsafe-eval'; style-src 'sha256-bacuoY2WJ0EdsRKLU+GZ87d4Rg+gab3dJKtasl3ykC8='; img-src data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'" />
   <title>Cipherforge Studio</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%230891b2'/%3E%3Cpath d='M7 11V8a5 5 0 0 1 10 0v3' stroke='white' stroke-width='2' fill='none'/%3E%3Crect x='5' y='11' width='14' height='9' rx='2' fill='white'/%3E%3C/svg%3E" />
   <style>
@@ -784,7 +784,9 @@ var age=(()=>{var So=Object.defineProperty;var ra=Object.getOwnPropertyDescripto
     // Headroom covers Cipherforge segment framing, OpenPGP packet overhead, and
     // age's 16-byte STREAM tag per 64 KiB chunk plus its small scrypt header.
     const CF_MAX_CIPHERTEXT_BYTES = CF_MAX_PLAINTEXT_BYTES + 64 * 1024;
-    const CF_MAX_ARMOR_CHARS = 256 * 1024 * 1024; // matches Go armor.MaxInputSize
+    // The most armored input the browser edition can ever decode into a valid
+    // ciphertext, plus generous room for PEM headers/line wrapping.
+    const CF_MAX_ARMOR_CHARS = Math.ceil(CF_MAX_CIPHERTEXT_BYTES / 3) * 4 + 64 * 1024;
     const CF_PREVIEW_BYTES = 16 * 1024;
     const CF_ARMOR_PREVIEW_CHARS = 100000;
 
@@ -803,7 +805,14 @@ var age=(()=>{var So=Object.defineProperty;var ra=Object.getOwnPropertyDescripto
     const AGE_STEPS = ['armor', 'header', 'recipient', 'scrypt', 'hmac', 'payload'];
     const AGE_VERSION_LINE = 'age-encryption.org/v1';
     const AGE_SCRYPT_LOG_N = 18;
+    const AGE_SCRYPT_MAX_LOG_N = 18; // browser memory cap (age CLI default is also 18)
     const AGE_SALT_LENGTH = 16;
+    const PGP_DECRYPT_CONFIG = {
+      allowUnauthenticatedMessages: false,
+      allowUnauthenticatedStream: false,
+      maxDecompressedMessageSize: CF_MAX_PLAINTEXT_BYTES + 1024 * 1024,
+      maxArgon2MemoryExponent: 18, // 2**18 KiB = 256 MiB
+    };
 
     const PGP_ARMOR_HEADER = '-----BEGIN PGP MESSAGE-----';
     const PGP_ARMOR_FOOTER = '-----END PGP MESSAGE-----';
@@ -1213,10 +1222,13 @@ var age=(()=>{var So=Object.defineProperty;var ra=Object.getOwnPropertyDescripto
     function parseArmorBlock(text, options) {
       const { header, footer, label, maxChars, maxBytes, decodedLabel, crcOverRaw } = options;
       if (typeof text !== 'string') throw new Error('No armored payload was provided.');
+      if (text.length > maxChars + 1024 * 1024) {
+        throw new Error('Armored input exceeds the browser edition limit (' + formatInt(maxChars) + ' characters). Use a smaller input.');
+      }
       const s = text.replace(/^\uFEFF/, '').trim();
       if (!s) throw new Error('The armored input is empty.');
       if (s.length > maxChars) {
-        throw new Error('Armored input exceeds the 256 MiB armor limit; use a binary file or a smaller input.');
+        throw new Error('Armored input exceeds the browser edition limit (' + formatInt(maxChars) + ' characters). Use a smaller input.');
       }
       const lines = s.split(/\r\n|\n|\r/).map((l) => l.trim());
       if (lines[0] !== header) {
@@ -1387,8 +1399,8 @@ var age=(()=>{var So=Object.defineProperty;var ra=Object.getOwnPropertyDescripto
       if (salt.length !== AGE_SALT_LENGTH) throw new Error('Invalid scrypt stanza: salt must be 16 bytes.');
       if (!/^[1-9][0-9]*$/.test(args[2])) throw new Error('Invalid scrypt work factor encoding.');
       const logN = Number(args[2]);
-      if (!Number.isSafeInteger(logN) || logN > 20) {
-        throw new Error('scrypt work factor ' + args[2] + ' exceeds the supported maximum (20).');
+      if (!Number.isSafeInteger(logN) || logN > AGE_SCRYPT_MAX_LOG_N) {
+        throw new Error('scrypt work factor ' + args[2] + ' exceeds the browser edition maximum (' + AGE_SCRYPT_MAX_LOG_N + ').');
       }
       return { logN, salt, saltHex: bytesToHex(salt), workN: Math.pow(2, logN) };
     }
@@ -1987,7 +1999,7 @@ var age=(()=>{var So=Object.defineProperty;var ra=Object.getOwnPropertyDescripto
         const pgp = globalThis.openpgp;
         let message;
         try {
-          message = await pgp.readMessage({ binaryMessage: fileBytes });
+          message = await pgp.readMessage({ binaryMessage: fileBytes, config: { ...PGP_DECRYPT_CONFIG } });
         } catch (e) {
           setPgpStepBadge('packets', 'fail', 'PARSE ERROR');
           showCfError('Could not parse the OpenPGP message: ' + pgpErrorText(e));
@@ -2033,10 +2045,16 @@ var age=(()=>{var So=Object.defineProperty;var ra=Object.getOwnPropertyDescripto
         // --- Step 3: S2K / SKESK session-key decryption -----------------
         setStatus(statusEl, 'Deriving key and unlocking OpenPGP session key\u2026', 'muted');
         try {
-          unlockedKeys = await pgp.decryptSessionKeys({ message, passwords: [passphrase] });
+          unlockedKeys = await pgp.decryptSessionKeys({ message, passwords: [passphrase], config: { ...PGP_DECRYPT_CONFIG } });
         } catch (e) {
           setPgpStepBadge('skesk', 'fail', 'MISMATCH');
-          showCfError('Could not unlock the OpenPGP session key. The passphrase is wrong, or the SKESK packet was modified.');
+          const raw = pgpErrorText(e);
+          if (/Argon2|maxArgon2|memory/i.test(raw)) {
+            setPgpStepBadge('skesk', 'fail', 'RESOURCE LIMIT');
+            showCfError('OpenPGP S2K parameters exceed the browser edition resource limit: ' + raw);
+          } else {
+            showCfError('Could not unlock the OpenPGP session key. The passphrase is wrong, or the SKESK packet was modified.');
+          }
           return;
         }
         ensureCurrent(epoch);
@@ -2068,7 +2086,7 @@ var age=(()=>{var So=Object.defineProperty;var ra=Object.getOwnPropertyDescripto
             message,
             sessionKeys: aes256Keys,
             format: 'binary',
-            config: { allowUnauthenticatedMessages: false },
+            config: { ...PGP_DECRYPT_CONFIG },
           });
           plaintext = result.data;
           if (!(plaintext instanceof Uint8Array)) {
@@ -2079,7 +2097,10 @@ var age=(()=>{var So=Object.defineProperty;var ra=Object.getOwnPropertyDescripto
         } catch (e) {
           setPgpStepBadge('integrity', 'fail', 'FAILED');
           const raw = pgpErrorText(e);
-          if (/modification|integrity|MDC|corrupt/i.test(raw)) {
+          if (/Maximum decompressed message size/i.test(raw)) {
+            setPgpStepBadge('integrity', 'fail', 'RESOURCE LIMIT');
+            showCfError('OpenPGP decompressed message exceeds the browser edition resource limit.');
+          } else if (/modification|integrity|MDC|corrupt/i.test(raw)) {
             showCfError('OpenPGP integrity check failed (MDC mismatch). The passphrase is wrong, or the message was modified or is corrupt.');
           } else {
             showCfError('OpenPGP decryption failed: ' + raw);
@@ -2154,7 +2175,14 @@ var age=(()=>{var So=Object.defineProperty;var ra=Object.getOwnPropertyDescripto
           } else {
             const ageLib = globalThis.age;
             try {
-              fileBytes = ageLib.armor.decode($('cf-armor-input').value);
+              const armorText = $('cf-armor-input').value;
+              if (armorText.length > CF_MAX_ARMOR_CHARS + 1024 * 1024) {
+                throw new Error('armored input exceeds the browser edition limit (' + formatInt(CF_MAX_ARMOR_CHARS) + ' characters)');
+              }
+              fileBytes = ageLib.armor.decode(armorText);
+              const canonical = ageLib.armor.encode(fileBytes).trim();
+              const normalized = armorText.trim().replace(/\r\n/g, '\n');
+              if (canonical !== normalized) throw new Error('non-canonical ASCII armor (line wrapping or Base64 is not canonical)');
             } catch (e) {
               throw new Error('Invalid age ASCII armor (expected strict PEM "-----BEGIN AGE ENCRYPTED FILE-----"): ' + pgpErrorText(e));
             }
@@ -2556,7 +2584,7 @@ var age=(()=>{var So=Object.defineProperty;var ra=Object.getOwnPropertyDescripto
       const name = sanitizeFileName(file.name, 'payload.cfo');
       try {
         if (file.size > CF_MAX_ARMOR_CHARS) {
-          throw new Error('File is too large to load in the browser edition (limit ' + formatInt(CF_MAX_ARMOR_CHARS) + ' bytes of armored text). Use the CLI instead.');
+          throw new Error('File is too large to load in the browser edition (limit ' + formatInt(CF_MAX_ARMOR_CHARS) + ' bytes of armored text).');
         }
         const headBuf = new Uint8Array(await file.slice(0, 64).arrayBuffer());
         if (seq !== state.decrypt.fileLoadSeq || epoch !== state.epoch) return;
@@ -2565,7 +2593,7 @@ var age=(()=>{var So=Object.defineProperty;var ra=Object.getOwnPropertyDescripto
         const armored = headText.replace(/^\s+/, '').startsWith('-----BEGIN') || /\.asc$/i.test(name);
 
         if (armored) {
-          if (file.size > CF_MAX_ARMOR_CHARS) throw new Error('Armored file exceeds the 256 MiB armor limit.');
+          if (file.size > CF_MAX_ARMOR_CHARS) throw new Error('Armored file exceeds the browser edition armored-input limit (' + formatInt(CF_MAX_ARMOR_CHARS) + ' bytes).');
           const buf = await file.arrayBuffer();
           if (seq !== state.decrypt.fileLoadSeq || epoch !== state.epoch) return;
           let text;
