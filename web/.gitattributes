@@ -1,0 +1,3 @@
+# The page's Content-Security-Policy pins its inline style and scripts by
+# SHA-256 over the exact file bytes. Never convert line endings in this file.
+cipherforge_web.html -text
