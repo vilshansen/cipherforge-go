@@ -5,15 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="color-scheme" content="dark" />
   <meta name="referrer" content="no-referrer" />
-  <meta name="description" content="Cipherforge Studio — a local, offline-capable browser encryptor and decryptor for Cipherforge v9 (.cfo) files." />
+  <meta name="description" content="Cipherforge Studio — a local, offline-capable browser encryptor and decryptor for Cipherforge (.cfo) and OpenPGP files." />
   <!--
     Production CSP: the page is fully self-contained. All styling and scripting are
     pinned by SHA-256 hashes below, so no other script, stylesheet, font, image or
     network connection can load. If you edit the embedded style or script block,
     the matching hash must be recomputed or the browser will refuse to run it.
   -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-fqEe4eQWzj0+kMGdU/Q02B0jAqcdMyTeo/rGhrG4p04=' 'sha256-gnIkqEAbB28Y12trHVkkgReTro4WDW4X02dWPYwP18E=' 'wasm-unsafe-eval'; style-src 'sha256-qH4euyXwh4yxih6sumDUAs2PPUDDkci40W8imxk9Du8='; img-src data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" />
-  <title>Cipherforge Studio — Format v9</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-fqEe4eQWzj0+kMGdU/Q02B0jAqcdMyTeo/rGhrG4p04=' 'sha256-+U2wZ7pJGMQTTnGaOzgvb6sUcYQUjIXPEZNDFCnJCZI=' 'wasm-unsafe-eval'; style-src 'sha256-qH4euyXwh4yxih6sumDUAs2PPUDDkci40W8imxk9Du8='; img-src data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" />
+  <title>Cipherforge Studio</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%230891b2'/%3E%3Cpath d='M7 11V8a5 5 0 0 1 10 0v3' stroke='white' stroke-width='2' fill='none'/%3E%3Crect x='5' y='11' width='14' height='9' rx='2' fill='white'/%3E%3C/svg%3E" />
   <style>
     :root {
@@ -414,17 +414,17 @@
         </div>
         <div>
           <h1>Cipherforge Studio</h1>
-          <p class="brand-sub"><span class="status-dot" aria-hidden="true"></span><span id="cf-brand-meta">Format v9 &bull; Binary v11 &bull; AES-256-GCM &bull; HKDF-SHA256</span></p>
+          <p class="brand-sub"><span class="status-dot" aria-hidden="true"></span><span id="cf-brand-meta">Cipherforge &bull; AES-256-GCM &bull; HKDF-SHA256</span></p>
         </div>
       </div>
       <div class="header-actions">
         <div class="segmented" role="group" aria-label="Encryption format">
-          <button type="button" id="cf-format-cipherforge" class="seg-btn" aria-pressed="true">Cipherforge v9</button>
+          <button type="button" id="cf-format-cipherforge" class="seg-btn" aria-pressed="true">Cipherforge</button>
           <button type="button" id="cf-format-openpgp" class="seg-btn" aria-pressed="false">OpenPGP</button>
         </div>
         <div class="segmented" role="group" aria-label="Operation mode">
-          <button type="button" id="cf-mode-decrypt" class="seg-btn" aria-pressed="true">Decrypt</button>
-          <button type="button" id="cf-mode-encrypt" class="seg-btn" aria-pressed="false">Encrypt</button>
+          <button type="button" id="cf-mode-encrypt" class="seg-btn" aria-pressed="true">Encrypt</button>
+          <button type="button" id="cf-mode-decrypt" class="seg-btn" aria-pressed="false">Decrypt</button>
         </div>
         <button type="button" id="cf-demo-btn" class="btn btn-success btn-sm">Run self-test</button>
         <a class="btn btn-ghost btn-sm" href="https://github.com/vilshansen/cipherforge-go" target="_blank" rel="noopener noreferrer">Source</a>
@@ -469,10 +469,6 @@
           placeholder="Paste a 32-byte RFC 4648 Base32 key (spaces, hyphens, case &amp; padding ignored) or generate one&hellip;"
           aria-describedby="cf-secret-hint cf-secret-len"
         />
-        <div id="cf-secret-format-controls" class="segmented" role="group" aria-label="Secret key input format">
-          <button type="button" id="cf-secret-mode-b32" class="seg-btn" aria-pressed="true">RFC 4648 Base32</button>
-          <button type="button" id="cf-secret-mode-hex" class="seg-btn" aria-pressed="false">Raw hex</button>
-        </div>
       </div>
       <div class="key-foot">
         <span id="cf-secret-hint" data-tone="muted" role="status" aria-live="polite">Enter or generate a 32-byte secret key.</span>
@@ -481,7 +477,7 @@
     </section>
 
     <!-- Decrypt panel -->
-    <div id="cf-decrypt-panel" role="region" aria-label="Decrypt">
+    <div id="cf-decrypt-panel" role="region" aria-label="Decrypt" hidden>
       <div class="stack">
         <section class="card" aria-labelledby="cf-payload-title">
           <div class="section-head">
@@ -511,18 +507,22 @@
             ></textarea>
           </div>
           <div class="actions">
-            <button type="button" id="cf-decrypt-btn" class="btn btn-primary">Verify &amp; decrypt .cfo</button>
+            <div class="button-row">
+              <button type="button" id="cf-decrypt-btn" class="btn btn-primary">Verify &amp; decrypt Cipherforge</button>
+              <button type="button" id="cf-details-toggle" class="btn btn-ghost btn-sm" aria-expanded="false" aria-controls="cf-details">Show verification details</button>
+            </div>
             <span id="cf-overall-status" class="status" role="status" aria-live="polite" data-tone="muted"></span>
           </div>
           <progress id="cf-decrypt-progress" class="progress" max="1" value="0" aria-label="Decryption progress" hidden></progress>
+          <div id="cf-error-box" class="notice notice-error error-box" role="alert" hidden></div>
         </section>
 
-        <div class="two-col">
+        <div id="cf-details" class="two-col" hidden>
           <section class="card" aria-labelledby="cf-pipeline-title">
             <h2 id="cf-pipeline-title" class="card-title">Verification pipeline</h2>
             <ol id="cf-checklist" class="checklist">
               <li class="check" data-step="armor"><span>1. Armor &amp; CRC-24 check</span><span class="cf-badge badge" data-status="idle">IDLE</span></li>
-              <li class="check" data-step="header"><span>2. Header / magic / version v9</span><span class="cf-badge badge" data-status="idle">IDLE</span></li>
+              <li class="check" data-step="header"><span>2. Header, magic &amp; version</span><span class="cf-badge badge" data-status="idle">IDLE</span></li>
               <li class="check" data-step="hkdf"><span>3. HKDF-SHA256 (96 bytes)</span><span class="cf-badge badge" data-status="idle">IDLE</span></li>
               <li class="check" data-step="trailer"><span>4. Trailer HMAC-SHA256</span><span class="cf-badge badge" data-status="idle">IDLE</span></li>
               <li class="check" data-step="commit"><span>5. Key commitment HMAC</span><span class="cf-badge badge" data-status="idle">IDLE</span></li>
@@ -536,11 +536,10 @@
               <li class="check" data-step="integrity"><span>5. SEIPD v1 decrypt &amp; MDC</span><span class="cf-badge badge" data-status="idle">IDLE</span></li>
               <li class="check" data-step="literal"><span>6. Literal data extraction</span><span class="cf-badge badge" data-status="idle">IDLE</span></li>
             </ol>
-            <div id="cf-error-box" class="notice notice-error error-box" role="alert" hidden></div>
           </section>
 
           <section class="card" aria-labelledby="cf-metadata-title">
-            <h2 id="cf-metadata-title" class="card-title">Parsed v9 metadata</h2>
+            <h2 id="cf-metadata-title" class="card-title">Parsed metadata</h2>
             <div id="cf-meta-cipherforge" class="meta-grid">
               <div class="meta-item span-2">
                 <div class="meta-label">File salt (16 bytes)</div>
@@ -614,13 +613,13 @@
     </div>
 
     <!-- Encrypt panel -->
-    <div id="cf-encrypt-panel" role="region" aria-label="Encrypt" hidden>
+    <div id="cf-encrypt-panel" role="region" aria-label="Encrypt">
       <div class="stack">
         <section class="card" aria-labelledby="cf-enc-input-title">
           <div class="section-head">
             <div>
               <h2 id="cf-enc-input-title" class="card-title">Plaintext message or file</h2>
-              <p id="cf-enc-input-desc" class="card-desc">Type a message or choose/drop any file to encrypt with Cipherforge v9.</p>
+              <p id="cf-enc-input-desc" class="card-desc">Type a message or choose/drop any file to encrypt with Cipherforge.</p>
             </div>
             <div class="button-row">
               <input id="cf-enc-file-input" type="file" aria-label="Choose a file to encrypt" hidden />
@@ -638,12 +637,12 @@
               rows="6"
               spellcheck="false"
               autocomplete="off"
-              placeholder="Enter text to encrypt with Cipherforge v9 (or drag &amp; drop any file here)&hellip;"
+              placeholder="Enter text to encrypt with Cipherforge (or drag &amp; drop any file here)&hellip;"
               aria-label="Plaintext message"
             ></textarea>
           </div>
           <div class="actions">
-            <button type="button" id="cf-encrypt-btn" class="btn btn-success">Encrypt to .cfo v9</button>
+            <button type="button" id="cf-encrypt-btn" class="btn btn-success">Encrypt with Cipherforge</button>
             <span id="cf-enc-status" class="status" role="status" aria-live="polite" data-tone="muted"></span>
           </div>
           <progress id="cf-encrypt-progress" class="progress" max="1" value="0" aria-label="Encryption progress" hidden></progress>
@@ -674,7 +673,7 @@
   <footer class="app-footer">
     <div class="shell footer-inner">
       <span>All encryption and decryption happens locally in this tab. Nothing is uploaded.</span>
-      <span id="cf-footer-meta">Format v9 &bull; Binary v11 &bull; RFC 4880 CRC-24</span>
+      <span id="cf-footer-meta">Cipherforge &bull; RFC 4880 CRC-24</span>
     </div>
   </footer>
 
@@ -729,7 +728,7 @@ const Uh=BigInt(0),Ph=BigInt(1),xh=BigInt(2);function Qh(e){const t=(rc(r=e,{adj
 
     const CF_ARMOR_HEADER = '-----BEGIN CIPHERFORGE MESSAGE-----';
     const CF_ARMOR_FOOTER = '-----END CIPHERFORGE MESSAGE-----';
-    const CF_ARMOR_VERSION = 'Version: Cipherforge 11.0.0 (web)';
+    const CF_ARMOR_VERSION = 'Version: Cipherforge (web)';
     const CF_ARMOR_DOWNLOAD = 'Download: https://github.com/vilshansen/cipherforge-go';
     const CF_ARMOR_WIDTH = 68;
 
@@ -764,7 +763,6 @@ const Uh=BigInt(0),Ph=BigInt(1),xh=BigInt(2);function Qh(e){const t=(rc(r=e,{adj
       epoch: 0, // bumped by every operation and every input change; stale work is discarded
       busy: false,
       format: 'cipherforge', // 'cipherforge' | 'openpgp'
-      secretMode: 'base32',
       decrypt: {
         loadedBinary: null,
         loadedFileName: 'decrypted_output.bin',
@@ -940,7 +938,7 @@ const Uh=BigInt(0),Ph=BigInt(1),xh=BigInt(2);function Qh(e){const t=(rc(r=e,{adj
     }
 
     // =====================================================================
-    // Strict RFC 4648 Base32 and hex secret parsing
+    // Strict RFC 4648 Base32 secret parsing
     // =====================================================================
     const RFC4648_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 
@@ -1000,23 +998,12 @@ const Uh=BigInt(0),Ph=BigInt(1),xh=BigInt(2);function Qh(e){const t=(rc(r=e,{adj
       return new Uint8Array(out);
     }
 
-    function parseHexSecret(raw) {
-      let s = raw.replace(/\s+/g, '');
-      if (/^0x/i.test(s)) s = s.slice(2);
-      if (!s) throw new Error('Secret is empty.');
-      if (!/^[0-9a-fA-F]+$/.test(s)) throw new Error('Hex secret contains characters that are not hexadecimal.');
-      if (s.length % 2 !== 0) throw new Error('Hex secret must have an even number of digits.');
-      const bytes = new Uint8Array(s.length / 2);
-      for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(s.slice(i * 2, i * 2 + 2), 16);
-      return bytes;
-    }
-
     // The CLI accepts exactly a 32-byte generated key, so the web edition does
     // too. Anything else would produce files the CLI cannot open.
     function parseSecretInput() {
       const raw = $('cf-secret-input').value.trim();
       if (!raw) throw new Error('Enter or generate a 32-byte secret key.');
-      const bytes = state.secretMode === 'base32' ? decodeBase32(raw) : parseHexSecret(raw);
+      const bytes = decodeBase32(raw);
       if (bytes.length !== 32) {
         const got = bytes.length;
         zeroize(bytes);
@@ -1093,29 +1080,12 @@ const Uh=BigInt(0),Ph=BigInt(1),xh=BigInt(2);function Qh(e){const t=(rc(r=e,{adj
       }
     }
 
-    function applySecretMode(mode) {
-      state.secretMode = mode === 'hex' ? 'hex' : 'base32';
-      $('cf-secret-mode-b32').setAttribute('aria-pressed', String(state.secretMode === 'base32'));
-      $('cf-secret-mode-hex').setAttribute('aria-pressed', String(state.secretMode === 'hex'));
-      updateSecretPlaceholder();
-    }
-
     function updateSecretPlaceholder() {
       if (state.format === 'openpgp') {
         $('cf-secret-input').placeholder = 'Enter an OpenPGP passphrase (used exactly as typed) or generate a strong random one\u2026';
-      } else if (state.secretMode === 'base32') {
-        $('cf-secret-input').placeholder = 'Paste a 32-byte RFC 4648 Base32 key (spaces, hyphens, case & padding ignored) or generate one\u2026';
       } else {
-        $('cf-secret-input').placeholder = 'Paste the 32-byte raw hex key (64 hex digits; whitespace and optional 0x prefix ignored)\u2026';
+        $('cf-secret-input').placeholder = 'Paste a 32-byte RFC 4648 Base32 key (spaces, hyphens, case & padding ignored) or generate one\u2026';
       }
-    }
-
-    function setCfSecretMode(mode) {
-      if (state.format !== 'cipherforge') return;
-      if (state.secretMode === (mode === 'hex' ? 'hex' : 'base32')) return;
-      applySecretMode(mode);
-      invalidateAllResults();
-      updateCfSecretHint();
     }
 
     // =====================================================================
@@ -1269,7 +1239,7 @@ const Uh=BigInt(0),Ph=BigInt(1),xh=BigInt(2);function Qh(e){const t=(rc(r=e,{adj
     }
 
     // =====================================================================
-    // Cipherforge v9 cryptography
+    // Cipherforge cryptography
     // =====================================================================
     async function deriveCipherforgeKeys(secret, fileSalt) {
       const baseKey = await crypto.subtle.importKey('raw', secret, 'HKDF', false, ['deriveBits']);
@@ -1558,7 +1528,7 @@ const Uh=BigInt(0),Ph=BigInt(1),xh=BigInt(2);function Qh(e){const t=(rc(r=e,{adj
         const version = hView.getUint32(9, false);
         if (version !== CF_VERSION) {
           setStepBadge('header', 'fail', 'VERSION ' + version);
-          showCfError('Unsupported file version: got v' + version + ', expected v9. Cipherforge v9 reads v9 files only.');
+          showCfError('Unsupported Cipherforge file version: got v' + version + '. This app reads the current Cipherforge format only.');
           return;
         }
         const suite = header[13];
@@ -1577,7 +1547,7 @@ const Uh=BigInt(0),Ph=BigInt(1),xh=BigInt(2);function Qh(e){const t=(rc(r=e,{adj
         const noncePrefix = header.subarray(31, 35);
         $('cf-meta-salt').textContent = bytesToHex(fileSalt);
         $('cf-meta-nonce').textContent = bytesToHex(noncePrefix);
-        setStepBadge('header', 'pass', 'VALID v9');
+        setStepBadge('header', 'pass', 'VALID');
         ensureCurrent(epoch);
 
         // --- Step 3: HKDF-SHA256 ----------------------------------------
@@ -1749,7 +1719,7 @@ const Uh=BigInt(0),Ph=BigInt(1),xh=BigInt(2);function Qh(e){const t=(rc(r=e,{adj
         ensureCurrent(epoch);
         renderDecryptedSuccess(plaintext);
         setStatus(statusEl, 'Verified & decrypted ' + formatInt(plaintext.length) + ' bytes', 'ok');
-        showToast('Cipherforge v9 decryption succeeded.');
+        showToast('Cipherforge decryption succeeded.');
       } catch (e) {
         if (e instanceof StaleOperation) return;
         if (epoch !== state.epoch) return;
@@ -2066,7 +2036,7 @@ const Uh=BigInt(0),Ph=BigInt(1),xh=BigInt(2);function Qh(e){const t=(rc(r=e,{adj
         $('cf-enc-dl-bin-btn').disabled = false;
         $('cf-enc-send-to-dec-btn').disabled = false;
         setStatus(statusEl, 'Encrypted ' + formatInt(plaintext.length) + ' bytes', 'ok');
-        showToast('Encrypted with Cipherforge v9.');
+        showToast('Encrypted with Cipherforge.');
       } catch (e) {
         if (e instanceof StaleOperation) return;
         if (epoch !== state.epoch) return;
@@ -2297,6 +2267,13 @@ const Uh=BigInt(0),Ph=BigInt(1),xh=BigInt(2);function Qh(e){const t=(rc(r=e,{adj
       $('cf-mode-encrypt').setAttribute('aria-pressed', String(!isDecrypt));
     }
 
+    function setDecryptDetailsVisible(visible) {
+      $('cf-details').hidden = !visible;
+      const btn = $('cf-details-toggle');
+      btn.setAttribute('aria-expanded', String(visible));
+      btn.textContent = visible ? 'Hide verification details' : 'Show verification details';
+    }
+
     function setupDropzone(zone, onFile) {
       const hasFiles = (e) => !!(e.dataTransfer && Array.from(e.dataTransfer.types || []).indexOf('Files') !== -1);
       zone.addEventListener('dragenter', (e) => {
@@ -2332,10 +2309,10 @@ const Uh=BigInt(0),Ph=BigInt(1),xh=BigInt(2);function Qh(e){const t=(rc(r=e,{adj
 
       $('cf-brand-meta').textContent = isPgp
         ? 'OpenPGP \u00b7 Symmetric \u00b7 AES-256 \u00b7 S2K'
-        : 'Format v9 \u2022 Binary v11 \u2022 AES-256-GCM \u2022 HKDF-SHA256';
+        : 'Cipherforge \u2022 AES-256-GCM \u2022 HKDF-SHA256';
       $('cf-footer-meta').textContent = isPgp
         ? 'OpenPGP symmetric \u2022 AES-256 \u2022 SEIPD v1'
-        : 'Format v9 \u2022 Binary v11 \u2022 RFC 4880 CRC-24';
+        : 'Cipherforge \u2022 RFC 4880 CRC-24';
 
       $('cf-key-title-text').textContent = isPgp ? 'OpenPGP passphrase' : 'Secret key';
       $('cf-key-title-note').textContent = isPgp ? 'password-based symmetric encryption' : 'exactly 32 bytes / 256 bits';
@@ -2343,7 +2320,6 @@ const Uh=BigInt(0),Ph=BigInt(1),xh=BigInt(2);function Qh(e){const t=(rc(r=e,{adj
         ? 'OpenPGP symmetric (password-based) encryption with AES-256. The passphrase is used exactly as typed (case and spaces count) and is never transmitted.'
         : 'Generated keys are random 256-bit values \u2014 never use a passphrase. The key is used only in this tab and is never transmitted.';
       $('cf-secret-label').textContent = isPgp ? 'OpenPGP passphrase' : 'Secret key';
-      $('cf-secret-format-controls').hidden = isPgp;
       $('cf-gen-key-btn').textContent = isPgp ? 'Generate random passphrase' : 'Generate random key';
       $('cf-copy-key-btn').textContent = isPgp ? 'Copy passphrase' : 'Copy key';
       const visible = $('cf-secret-input').type !== 'password';
@@ -2359,8 +2335,8 @@ const Uh=BigInt(0),Ph=BigInt(1),xh=BigInt(2);function Qh(e){const t=(rc(r=e,{adj
       $('cf-armor-input').placeholder = isPgp
         ? ['-----BEGIN PGP MESSAGE-----', '', '...', '=XXXX', '-----END PGP MESSAGE-----', '', '(or drag & drop an .asc / .pgp / .gpg file here)'].join('\n')
         : ['-----BEGIN CIPHERFORGE MESSAGE-----', '...', '=XXXX', '-----END CIPHERFORGE MESSAGE-----', '', '(or drag & drop a .cfo file here)'].join('\n');
-      $('cf-decrypt-btn').textContent = isPgp ? 'Decrypt OpenPGP message' : 'Verify & decrypt .cfo';
-      $('cf-metadata-title').textContent = isPgp ? 'Parsed OpenPGP metadata' : 'Parsed v9 metadata';
+      $('cf-decrypt-btn').textContent = isPgp ? 'Decrypt OpenPGP message' : 'Verify & decrypt Cipherforge';
+      $('cf-metadata-title').textContent = isPgp ? 'Parsed OpenPGP metadata' : 'Parsed metadata';
 
       $('cf-checklist').hidden = isPgp;
       $('pgp-checklist').hidden = !isPgp;
@@ -2370,11 +2346,11 @@ const Uh=BigInt(0),Ph=BigInt(1),xh=BigInt(2);function Qh(e){const t=(rc(r=e,{adj
 
       $('cf-enc-input-desc').textContent = isPgp
         ? 'Type a message or choose/drop any file to encrypt with OpenPGP symmetric AES-256.'
-        : 'Type a message or choose/drop any file to encrypt with Cipherforge v9.';
+        : 'Type a message or choose/drop any file to encrypt with Cipherforge.';
       $('cf-enc-plaintext-input').placeholder = isPgp
         ? 'Enter text to encrypt with OpenPGP (or drag & drop any file here)\u2026'
-        : 'Enter text to encrypt with Cipherforge v9 (or drag & drop any file here)\u2026';
-      $('cf-encrypt-btn').textContent = isPgp ? 'Encrypt with OpenPGP (AES-256)' : 'Encrypt to .cfo v9';
+        : 'Enter text to encrypt with Cipherforge (or drag & drop any file here)\u2026';
+      $('cf-encrypt-btn').textContent = isPgp ? 'Encrypt with OpenPGP (AES-256)' : 'Encrypt with Cipherforge';
       $('cf-enc-output-title').textContent = isPgp ? 'ASCII-armored OpenPGP output' : 'ASCII-armored Cipherforge output';
       $('cf-enc-dl-armor-btn').textContent = isPgp ? 'Download .asc' : 'Download .cfo.asc';
       $('cf-enc-dl-bin-btn').textContent = isPgp ? 'Download .pgp' : 'Download .cfo';
@@ -2390,7 +2366,7 @@ const Uh=BigInt(0),Ph=BigInt(1),xh=BigInt(2);function Qh(e){const t=(rc(r=e,{adj
       resetEncryptResultUI();
       applyFormatUI();
       updateCfSecretHint();
-      showToast(next === 'openpgp' ? 'Switched to OpenPGP symmetric (AES-256).' : 'Switched to Cipherforge v9.');
+      showToast(next === 'openpgp' ? 'Switched to OpenPGP symmetric (AES-256).' : 'Switched to Cipherforge.');
     }
 
     async function runOpenPgpSelfTest() {
@@ -2447,7 +2423,6 @@ const Uh=BigInt(0),Ph=BigInt(1),xh=BigInt(2);function Qh(e){const t=(rc(r=e,{adj
         $('cf-armor-input').hidden = false;
         $('cf-armor-input').value = armored;
         $('cf-secret-input').value = passphrase;
-        applySecretMode('base32');
         updateCfSecretHint();
         ensureCurrent(epoch);
       } catch (e) {
@@ -2473,19 +2448,11 @@ const Uh=BigInt(0),Ph=BigInt(1),xh=BigInt(2);function Qh(e){const t=(rc(r=e,{adj
         invalidateAllResults();
         updateCfSecretHint();
       });
-      $('cf-secret-mode-b32').addEventListener('click', () => setCfSecretMode('base32'));
-      $('cf-secret-mode-hex').addEventListener('click', () => setCfSecretMode('hex'));
 
       $('cf-gen-key-btn').addEventListener('click', () => {
         try {
           const secret = randomBytes(32);
-          if (state.format === 'openpgp') {
-            secretInput.value = encodeBase32(secret).replace(/(.{4})(?=.)/g, '$1-');
-          } else {
-            secretInput.value = state.secretMode === 'base32'
-              ? encodeBase32(secret).replace(/(.{4})(?=.)/g, '$1-')
-              : bytesToHex(secret);
-          }
+          secretInput.value = encodeBase32(secret).replace(/(.{4})(?=.)/g, '$1-');
           zeroize(secret);
           invalidateAllResults();
           updateCfSecretHint();
@@ -2525,6 +2492,9 @@ const Uh=BigInt(0),Ph=BigInt(1),xh=BigInt(2);function Qh(e){const t=(rc(r=e,{adj
 
       // --- Decrypt panel ---
       $('cf-decrypt-btn').addEventListener('click', runDecrypt);
+      $('cf-details-toggle').addEventListener('click', () => {
+        setDecryptDetailsVisible($('cf-details').hidden);
+      });
       $('cf-file-picker-btn').addEventListener('click', () => $('cf-file-input').click());
       $('cf-file-input').addEventListener('change', (e) => {
         const f = e.target.files && e.target.files[0];
@@ -2649,10 +2619,10 @@ const Uh=BigInt(0),Ph=BigInt(1),xh=BigInt(2);function Qh(e){const t=(rc(r=e,{adj
         try {
           secret = randomBytes(32);
           const sampleMsg = [
-            'Cipherforge v9 self-test',
+            'Cipherforge self-test',
             '-------------------------',
             'This plaintext was encrypted in this browser using Web Crypto, armored with',
-            'RFC 4880 CRC-24, then verified and decrypted through the full v9 pipeline.',
+            'RFC 4880 CRC-24, then verified and decrypted through the full pipeline.',
             '',
             'Checks exercised: armor CRC-24, 35-byte header, HKDF-SHA256 (96 bytes),',
             'trailer HMAC-SHA256, key-commitment HMAC-SHA256, and AES-256-GCM segments',
@@ -2672,7 +2642,6 @@ const Uh=BigInt(0),Ph=BigInt(1),xh=BigInt(2);function Qh(e){const t=(rc(r=e,{adj
           $('cf-loaded-file-banner').hidden = true;
           $('cf-armor-input').hidden = false;
           $('cf-armor-input').value = armored;
-          applySecretMode('base32');
           $('cf-secret-input').value = secretText.replace(/(.{4})(?=.)/g, '$1-');
           updateCfSecretHint();
           ensureCurrent(epoch);
@@ -2708,10 +2677,9 @@ const Uh=BigInt(0),Ph=BigInt(1),xh=BigInt(2);function Qh(e){const t=(rc(r=e,{adj
         }
       }
       wireEvents();
-      applySecretMode('base32');
       applyFormatUI();
       updateCfSecretHint();
-      setCfPanelMode('decrypt');
+      setCfPanelMode('encrypt');
       resetDecryptResultUI();
       resetEncryptResultUI();
     }

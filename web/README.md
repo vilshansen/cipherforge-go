@@ -13,18 +13,19 @@ stylesheets, scripts, and icon are all embedded in the one HTML file.
 
 Both formats use the same workflow: pick a format, enter or generate a key,
 then encrypt or decrypt text or files (type, choose, or drag and drop).
+Encryption is the default operation.
 
 ### Cipherforge v9
 
 - Raw binary `.cfo` and ASCII-armored (`.cfo.asc`) output and input.
-- RFC 4648 Base32 keys in the CLI's grouped form, or the same 32-byte key as
-  raw hex. Generated keys are 32 random bytes (256 bits).
+- RFC 4648 Base32 keys in the CLI's grouped form. Generated keys are 32
+  random bytes (256 bits).
 - The same AES-256-GCM streaming segments, AAD, nonces, HKDF-SHA256 key
   derivation, trailer HMAC, key-commitment tag, and CRC-24 armor as `cfo`
   v11.0.0.
-- A six-step verification pipeline, authenticated metadata display, progress
-  bar, and staged plaintext (nothing is shown or made downloadable until every
-  verification step passes).
+- A six-step verification pipeline and authenticated metadata display behind
+  the "Show verification details" button, progress bar, and staged plaintext
+  (nothing is shown or made downloadable until every verification step passes).
 
 ### OpenPGP (symmetric, AES-256 only)
 
