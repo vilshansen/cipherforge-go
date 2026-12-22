@@ -1,9 +1,10 @@
 # Cipherforge Studio (browser edition)
 
-`cipherforge_web.html` is a single-file, offline browser tool for two formats:
+`cipherforge_web.html` is a single-file, offline browser tool for three formats:
 
 - **Cipherforge v9** (binary v11) `.cfo` files, interoperable with the `cfo` CLI.
 - **OpenPGP symmetric (password-based) encryption only, AES-256 only**, interoperable with GnuPG and OpenPGP.js.
+- **age symmetric (passphrase-based) encryption only**, standard age v1 with the scrypt recipient and ChaCha20-Poly1305, interoperable with the `age` CLI.
 
 Open it directly in a modern browser, or serve it over HTTPS/localhost. There
 is no build step, no package manager, and no network dependency: the
@@ -11,7 +12,7 @@ stylesheets, scripts, and icon are all embedded in the one HTML file.
 
 ## Features
 
-Both formats use the same workflow: pick a format, enter or generate a key,
+All formats use the same workflow: pick a format, enter or generate a key,
 then encrypt or decrypt text or files (type, choose, or drag and drop).
 Encryption is the default operation.
 
@@ -49,12 +50,33 @@ Encryption is the default operation.
   AES-256 cipher policy, SEIPD v1/MDC integrity, and literal data recovery,
   with parsed OpenPGP metadata.
 
+### age (symmetric, scrypt only)
+
+- **Passphrase-based (symmetric) encryption only.** The scrypt recipient is
+  supported; X25519/hybrid/public-key and other recipient stanzas are
+  rejected. A scrypt stanza mixed with any other stanza is rejected as
+  required by the age specification.
+- Uses the official age v1 format: scrypt (r=8, p=1, 32-byte wrap key) with a
+  16-byte salt for the file key, header HMAC-SHA256, and the 64 KiB
+  ChaCha20-Poly1305 STREAM payload. Encryption uses scrypt logN 18, the age
+  default.
+- Passphrase input is used **exactly as typed** (case and spaces count); the
+  "Generate random passphrase" button creates a strong 256-bit random
+  passphrase. A short passphrase is allowed with a visible warning.
+- ASCII-armored output uses strict PEM (`-----BEGIN AGE ENCRYPTED FILE-----`,
+  base64 with padding) and downloads as `.age.asc`; raw binary output
+  downloads as `.age`. Both are accepted for decryption, including drag/drop
+  and file picker.
+- The verification pipeline shows strict PEM armor, age header/stanza framing,
+  scrypt-only recipient policy, scrypt file-key unwrap, header HMAC-SHA256,
+  and payload STREAM authentication, with parsed age metadata.
+
 ## Limits
 
 The browser edition holds the whole file in memory, so it is deliberately
 bounded:
 
-- At most **64 MiB of plaintext** per file in either format (the resulting
+- At most **64 MiB of plaintext** per file in any format (the resulting
   ciphertext may be slightly larger).
 - Cipherforge keys must decode to exactly **32 bytes**, matching what the CLI
   accepts.
@@ -62,14 +84,15 @@ bounded:
   still subject to the 64 MiB plaintext limit.
 
 For larger Cipherforge files, use the streaming `cfo` CLI. For larger OpenPGP
-files, use GnuPG. The browser edition is intended for the sizes stated above.
+files, use GnuPG; for larger age files, use the `age` CLI. The browser edition
+is intended for the sizes stated above.
 
 ## Security notes
 
 - All cryptography runs locally in the page. The page makes no fetch/XHR/
   WebSocket requests and declares `connect-src 'none'` in its CSP.
-- The CSP pins the inline style and both inline scripts (the app and the
-  vendored OpenPGP.js build) by SHA-256 hash, blocks every other resource
+- The CSP pins the inline style and all three inline scripts (the app and the
+  vendored age-encryption and OpenPGP.js builds) by SHA-256 hash, blocks every other resource
   type, and also allows `'wasm-unsafe-eval'` for OpenPGP.js's bundled optional
   Argon2 S2K WebAssembly implementation. No external fonts, images, scripts,
   or CDNs are used.
@@ -91,19 +114,30 @@ the vendored script hash are in
 [`third-party/openpgp/NOTICE.md`](third-party/openpgp/NOTICE.md). Upstream
 source: <https://github.com/openpgpjs/openpgpjs>.
 
+age symmetric support uses **age-encryption v0.4.0** (BSD-3-Clause), the
+official JavaScript implementation from FiloSottile/typage, bundled for the
+browser with esbuild from its `Encrypter`, `Decrypter`, and `armor` exports.
+Its MIT-licensed `@noble`/`@scure` dependencies are included in that bundle.
+License texts are in [`third-party/age-encryption/LICENSE`](third-party/age-encryption/LICENSE)
+and [`third-party/age-encryption/dependencies`](third-party/age-encryption/dependencies);
+provenance and the vendored script hash are in
+[`third-party/age-encryption/NOTICE.md`](third-party/age-encryption/NOTICE.md).
+Upstream source: <https://github.com/FiloSottile/typage>.
+
 ## Maintainer notes
 
 The `<meta http-equiv="Content-Security-Policy">` tag pins:
 
 - one SHA-256 hash for the exact text inside `<style>...</style>`;
 - one SHA-256 hash for the vendored OpenPGP.js `<script>` block;
+- one SHA-256 hash for the vendored age-encryption `<script>` block;
 - one SHA-256 hash for the app `<script>` block.
 
 After editing any of those blocks, recompute its SHA-256 digest (Base64) and
 update the matching `script-src` / `style-src` hash, otherwise the browser
 will refuse to execute the block. Do not add external scripts, stylesheets,
-fonts, or images; keep the file self-contained. If updating the vendored
-OpenPGP.js build, also update its notice, license, and CSP hash.
+fonts, or images; keep the file self-contained. If updating a vendored
+library build, also update its notice, license files, and CSP hash.
 
 `web/.gitattributes` marks `cipherforge_web.html` as `-text` so Git does not
 convert line endings on checkout: even a CRLF/LF change would alter the bytes
