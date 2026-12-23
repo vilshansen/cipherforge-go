@@ -175,3 +175,10 @@ subresources/inline style attributes, and the vendor notice hashes.
 `web/.gitattributes` marks `cipherforge_web.html` as `-text` so Git does not
 convert line endings on checkout: even a CRLF/LF change would alter the bytes
 covered by the CSP hashes and stop the page from running.
+
+## Tests
+
+The full browser/interoperability test suite is tracked in
+[`tests/`](tests/README.md). It launches the page in headless Chrome and
+cross-checks it against the Go CLI, GnuPG, and the age CLI. See the test
+README for prerequisites and commands (`node web/tests/run-all.mjs`).

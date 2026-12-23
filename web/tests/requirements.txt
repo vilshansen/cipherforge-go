@@ -1,0 +1,2 @@
+# Needed only by the Python winpty driver used to feed passphrases to the age CLI tests.
+pywinpty==3.1.2
