@@ -19,31 +19,35 @@ All formats use the same workflow: pick a format, enter or generate a key,
 then encrypt or decrypt text or files (type, choose, or drag and drop).
 Encryption is the default operation.
 
-### Auto-generated passphrase formats
+### Auto-generated secret formats
 
-OpenPGP and age passphrases can be generated in four formats. Every format is
-fixed at **at least 256 bits of CSPRNG entropy** — there is no shorter or
-weaker option:
+Cipherforge keys, OpenPGP passphrases, and age passphrases can each be
+generated in four formats. Every format is fixed at **at least 256 bits of
+CSPRNG entropy** — there is no shorter or weaker option:
 
 - **Base32 groups** (default): 32 random bytes as grouped RFC 4648 Base32 —
   **256 bits**.
 - **Hex**: 32 random bytes as 64 lowercase hexadecimal characters — **256 bits**.
 - **Base64url**: 32 random bytes as 43 unpadded URL-safe characters — **256 bits**.
-- **24-word phrase**: 24 independently sampled words from the 2048-word BIP39
-  English list — **264 bits**.
+- **24-word phrase**:
+  - **Cipherforge:** a valid 24-word BIP39 mnemonic encoding the 32-byte key
+    (256 bits of entropy plus an 8-bit checksum) — **256 bits**.
+  - **OpenPGP / age:** 24 independently sampled words from the 2048-word BIP39
+    English list — **264 bits**.
 
-The chosen format is displayed in the generated-passphrase hint with its
-entropy. Once a generated passphrase is edited, the generated-strength claim
-is removed; passphrases typed by the user are used exactly as entered and are
-not claimed to have 256 bits of entropy. Cipherforge does not offer these
-passphrase formats because its key must decode to exactly 32 bytes of RFC 4648
-Base32; its generated key remains 32 random bytes / 256 bits.
+The chosen format is displayed in the generated-secret hint with its entropy.
+Once a generated value is edited, the generated-strength claim is removed;
+keys and passphrases typed by the user are used as entered and are not claimed
+to have 256 bits of entropy. For Cipherforge, the browser accepts any of the
+four formats when reading a key; the `cfo` CLI accepts the grouped Base32
+representation, which remains the default.
 
 ### Cipherforge v9
 
 - Raw binary `.cfo` and ASCII-armored (`.cfo.asc`) output and input.
-- RFC 4648 Base32 keys in the CLI's grouped form. Generated keys are 32
-  random bytes (256 bits).
+- Keys may be entered as grouped RFC 4648 Base32 (the CLI form), 64-character
+  hex, 43-character Base64url, or a 24-word BIP39 mnemonic. Generated keys are
+  always 32 random bytes (**256 bits**).
 - The same AES-256-GCM streaming segments, AAD, nonces, HKDF-SHA256 key
   derivation, trailer HMAC, key-commitment tag, and CRC-24 armor as `cfo`
   v11.0.0.

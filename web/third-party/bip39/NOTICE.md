@@ -9,11 +9,15 @@
   `2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda`
 
 The wordlist is embedded inline in `web/cipherforge_web.html` and used by the
-browser's **24-word phrase** auto-generated passphrase format. Each of the 24
-words is drawn independently and uniformly from this 2048-word list using
-cryptographically secure random values, giving 24 × 11 = **264 bits** of
-entropy. The generated phrase is a passphrase made from the BIP39 English
-wordlist; the page does not derive a BIP32 wallet seed from it.
+browser's **24-word phrase** auto-generated secret format:
+
+- For **Cipherforge**, the page generates a valid 24-word BIP39 mnemonic from
+  32 random bytes (256 bits of entropy plus an 8-bit SHA-256 checksum) and
+  decodes it back to the same 32-byte key after validating the checksum.
+- For **OpenPGP and age**, the passphrase is 24 independently sampled words
+  from this 2048-word list, giving 24 × 11 = **264 bits** of entropy.
+
+Neither use derives a BIP32 wallet seed from the phrase.
 
 `web/verify.mjs` checks that the wordlist embedded in the page matches the
 tracked `english.txt` file exactly.

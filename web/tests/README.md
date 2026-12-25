@@ -59,7 +59,7 @@ OpenPGP decompression-bomb / age work-factor hardening fixtures.
 | `openpgp.test.mjs` | 232 checks: GnuPG ↔ browser AES-256 SKESK/SEIPD, wrong passphrase, non-AES ciphers, tamper, empty/large files, generated passphrases |
 | `age.test.mjs` | 265 checks: age CLI ↔ browser scrypt + ChaCha20-Poly1305 STREAM, raw/armored, policy rejection, wrong passphrase, tampering, empty/large files |
 | `ui.test.mjs` | 47 checks: default Encrypt mode, format labels, no version labels, hidden details toggle, error visibility while collapsed, raw-hex/Base32 controls removed |
-| `password-generator.test.mjs` | Four auto-generated passphrase formats (Base32, hex, Base64url, 24-word BIP39 phrase), ≥256-bit entropy labels, edit-invalidation, actual OpenPGP/age round-trips for generated phrases, and Cipherforge 256-bit key generation |
+| `password-generator.test.mjs` | Four auto-generated formats (Base32, hex, Base64url, 24-word phrase) for Cipherforge keys and OpenPGP/age passphrases, ≥256-bit entropy labels, BIP39 mnemonic key validation, edit-invalidation, and actual Cipherforge/OpenPGP/age round-trips |
 | `hardening.test.mjs` | OpenPGP decompression bomb + Argon2/resource limit, age scrypt logN cap, non-canonical age armor rejection |
 | `offline.test.mjs` | Chrome network emulation offline: all three vendors inline, all three self-tests pass, zero external requests |
 | `selftest-cipherforge.mjs` | Self-test button, downloads, clipboard handlers, visibility toggle, clear/invalidations |

@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { openPage } from './cdp.mjs';
@@ -12,6 +13,20 @@ const cases = {
   base64url: { bits: 256, valid: (v) => /^[A-Za-z0-9_-]{43}$/.test(v) },
   words: { bits: 264, valid: (v) => { const words = v.split(' '); return words.length === 24 && words.every((w) => wordSet.has(w)); } },
 };
+function validCipherforgeBip39Phrase(value) {
+  const words = value.split(' ');
+  if (words.length !== 24 || words.some((w) => !wordSet.has(w))) return false;
+  let acc = 0, nbits = 0;
+  const bytes = [];
+  for (const word of words) {
+    acc = (acc << 11) | wordlist.indexOf(word);
+    nbits += 11;
+    while (nbits >= 8) { nbits -= 8; bytes.push((acc >>> nbits) & 0xff); acc &= (1 << nbits) - 1; }
+  }
+  if (bytes.length !== 33 || nbits !== 0) return false;
+  const checksum = bytes[32];
+  return createHash('sha256').update(Buffer.from(bytes.slice(0, 32))).digest()[0] === checksum;
+}
 let checks = 0;
 function ok(name, cond, detail) {
   console.log((cond ? 'PASS' : 'FAIL') + '  ' + name + (detail ? ' — ' + detail : ''));
@@ -44,9 +59,14 @@ async function chooseFormat(format) {
   await sleep(20);
 }
 async function generate() {
+  const before = await page.evaluate("document.getElementById('cf-secret-input').value");
   await page.evaluate("document.getElementById('cf-gen-key-btn').click(); true");
-  await sleep(80);
-  return await readGeneratorState();
+  for (let i = 0; i < 150; i++) {
+    await sleep(30);
+    const state = await readGeneratorState();
+    if (state.value !== before && !state.hint.startsWith('Checking 24-word phrase')) return state;
+  }
+  throw new Error('Generated value did not appear');
 }
 async function setInput(value) {
   await page.evaluate(`(() => {
@@ -74,14 +94,44 @@ async function pgpRoundTrip(text) {
   ok('OpenPGP passphrase roundtrip decrypts', result.error === '' && result.status.startsWith('Verified') && result.preview === text, result.status + ' ' + result.error);
   ok('OpenPGP roundtrip preserves generated entropy hint', result.hint.includes('CSPRNG entropy'), result.hint);
 }
+async function cipherforgeRoundTrip(text) {
+  await page.evaluate("document.getElementById('cf-mode-encrypt').click(); true");
+  await sleep(40);
+  await page.evaluate(`(() => { const el = document.getElementById('cf-enc-plaintext-input'); el.value = ${JSON.stringify(text)}; el.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+  await page.evaluate("document.getElementById('cf-encrypt-btn').click(); true");
+  await page.waitFor("!document.getElementById('cf-encrypt-btn').disabled && (document.getElementById('cf-enc-status').textContent.startsWith('Encrypted') || !document.getElementById('cf-enc-error-box').hidden)", 60000);
+  const encErr = await page.evaluate("document.getElementById('cf-enc-error-box').hidden ? '' : document.getElementById('cf-enc-error-box').textContent");
+  ok('Cipherforge roundtrip encrypts with ' + text, encErr === '', encErr);
+  await page.evaluate("document.getElementById('cf-enc-send-to-dec-btn').click(); true");
+  await page.waitFor("document.getElementById('cf-decrypt-panel').hidden === false && document.getElementById('cf-armor-input').value.startsWith('-----BEGIN CIPHERFORGE MESSAGE-----')", 10000);
+  await page.evaluate("document.getElementById('cf-decrypt-btn').click(); true");
+  await page.waitFor("!document.getElementById('cf-decrypt-btn').disabled && (document.getElementById('cf-overall-status').textContent.startsWith('Verified') || !document.getElementById('cf-error-box').hidden)", 60000);
+  const result = await page.evaluate("({status:document.getElementById('cf-overall-status').textContent, error:document.getElementById('cf-error-box').hidden ? '' : document.getElementById('cf-error-box').textContent, preview:document.getElementById('cf-plaintext-out').textContent, hint:document.getElementById('cf-secret-hint').textContent})");
+  ok('Cipherforge key roundtrip decrypts', result.error === '' && result.status.startsWith('Verified') && result.preview === text, result.status + ' ' + result.error);
+  ok('Cipherforge roundtrip preserves generated entropy hint', result.hint.includes('CSPRNG entropy'), result.hint);
+}
 
 try {
-  // Cipherforge's key is a fixed 32-byte Base32 key, not a free-form passphrase.
-  ok('initial Cipherforge format hides passphrase format selector', (await readGeneratorState()).formatHidden === true);
+  // Cipherforge's key is a fixed 32-byte key, available in four encodings.
+  ok('Cipherforge shows the generator format selector', (await readGeneratorState()).formatHidden === false);
+  const cfOptions = await page.evaluate("[...document.querySelectorAll('#cf-gen-format option')].map(o => ({ value: o.value, text: o.textContent }))");
+  ok('Cipherforge offers four key formats', JSON.stringify(cfOptions.map((o) => o.value)) === JSON.stringify(['base32', 'hex', 'base64url', 'words']), JSON.stringify(cfOptions));
+  for (const option of cfOptions) ok('Cipherforge format ' + option.value + ' states 256-bit', option.text.includes('256') && option.text.includes('bit'), option.text);
   const initialKey = await generate();
   ok('Cipherforge generator still produces 256-bit Base32 key', /^(?:[A-Z2-7]{4}-){12}[A-Z2-7]{4}$/.test(initialKey.value), initialKey.value);
-  ok('Cipherforge key hint is the 256-bit key hint', initialKey.tone === 'ok' && initialKey.hint === 'Valid 32-byte (256-bit) secret key.', initialKey.hint);
-  ok('Cipherforge generator does not claim passphrase entropy', !initialKey.hint.includes('CSPRNG') && initialKey.formatHidden === true);
+  ok('Cipherforge key hint reports 256-bit generated entropy', initialKey.tone === 'ok' && initialKey.hint.includes('Generated Base32 groups key') && initialKey.hint.includes('256 bits') && initialKey.hint.includes('CSPRNG entropy'), initialKey.hint);
+
+  for (const format of Object.keys(cases)) {
+    await chooseFormat(format);
+    const generated = await generate();
+    const valid = format === 'words' ? validCipherforgeBip39Phrase(generated.value) : cases[format].valid(generated.value);
+    ok('Cipherforge ' + format + ': generated value has the right valid shape', valid, generated.value);
+    ok('Cipherforge ' + format + ': hint reports 256-bit generated entropy', generated.tone === 'ok' && generated.hint.includes('Generated') && generated.hint.includes('256 bits') && generated.hint.includes('CSPRNG entropy'), generated.hint);
+    ok('Cipherforge ' + format + ': toast reports 256 bits', generated.toast.includes('256 bits'), generated.toast);
+    await cipherforgeRoundTrip('cipherforge format roundtrip ' + format);
+    const edited = await setInput(generated.value + 'x');
+    ok('Cipherforge ' + format + ': editing removes generated-entropy claim', !edited.hint.includes('Generated') && !edited.hint.includes('CSPRNG') && edited.tone === 'error', edited.hint);
+  }
 
   await page.evaluate("document.getElementById('cf-format-openpgp').click(); true");
   await sleep(100);

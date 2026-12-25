@@ -12,7 +12,7 @@
     network connection can load. If you edit the embedded style or script block,
     the matching hash must be recomputed or the browser will refuse to run it.
   -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-fqEe4eQWzj0+kMGdU/Q02B0jAqcdMyTeo/rGhrG4p04=' 'sha256-O6BdaM16LYr+Cw6CIOqrMcplxVzoYUy5tadI/Zh2F5I=' 'sha256-sb9Vr3POPLJGpXA9RcSDyq6BKrEfhaKdqRGrvUjcsSI=' 'wasm-unsafe-eval'; style-src 'sha256-Oh0r5EGC9iK4QJFXCsXZzOBA7FeV122d5l8ZYZKhZgw='; img-src data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-fqEe4eQWzj0+kMGdU/Q02B0jAqcdMyTeo/rGhrG4p04=' 'sha256-O6BdaM16LYr+Cw6CIOqrMcplxVzoYUy5tadI/Zh2F5I=' 'sha256-ZwdEbRwFNjlYYe7+VR0kpAYat7mfN7SGlFUfBk5CzjY=' 'wasm-unsafe-eval'; style-src 'sha256-Oh0r5EGC9iK4QJFXCsXZzOBA7FeV122d5l8ZYZKhZgw='; img-src data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'" />
   <title>Cipherforge Studio</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%230891b2'/%3E%3Cpath d='M7 11V8a5 5 0 0 1 10 0v3' stroke='white' stroke-width='2' fill='none'/%3E%3Crect x='5' y='11' width='14' height='9' rx='2' fill='white'/%3E%3C/svg%3E" />
   <style>
@@ -457,17 +457,17 @@
       <div class="key-head">
         <div>
           <h2 id="cf-key-title" class="card-title"><span id="cf-key-title-text">Secret key</span> <span id="cf-key-title-note" class="title-note">exactly 32 bytes / 256 bits</span></h2>
-          <p id="cf-key-desc" class="card-desc">Generated keys are random 256-bit values &mdash; never use a passphrase. The key is used only in this tab and is never transmitted.</p>
+          <p id="cf-key-desc" class="card-desc">Generated keys encode 32 random bytes (256 bits) as Base32, hex, Base64url, or a 24-word BIP39 phrase. The key is used only in this tab and is never transmitted.</p>
         </div>
         <div class="button-row">
           <button type="button" id="cf-gen-key-btn" class="btn btn-accent btn-sm">Generate random key</button>
-          <span id="cf-gen-format-wrap" class="gen-format" hidden>
+          <span id="cf-gen-format-wrap" class="gen-format">
             <label for="cf-gen-format">Format</label>
             <select id="cf-gen-format" title="Every generated passphrase format has at least 256 bits of CSPRNG entropy.">
               <option value="base32">Base32 groups &middot; 256-bit</option>
               <option value="hex">Hex &middot; 256-bit</option>
               <option value="base64url">Base64url &middot; 256-bit</option>
-              <option value="words">24-word phrase &middot; 264-bit</option>
+              <option value="words" id="cf-gen-format-words-option">24-word phrase &middot; 256-bit</option>
             </select>
           </span>
           <button type="button" id="cf-toggle-key-vis-btn" class="btn btn-secondary btn-sm" aria-pressed="false" aria-controls="cf-secret-input" aria-label="Show secret key">Show key</button>
@@ -487,7 +487,7 @@
           autocapitalize="off"
           autocorrect="off"
           data-lpignore="true"
-          placeholder="Paste a 32-byte RFC 4648 Base32 key (spaces, hyphens, case &amp; padding ignored) or generate one&hellip;"
+          placeholder="Paste a generated 32-byte key (Base32, hex, Base64url, or a 24-word phrase) or generate one&hellip;"
           aria-describedby="cf-secret-hint cf-secret-len"
         />
       </div>
@@ -1061,6 +1061,7 @@ var age=(()=>{var So=Object.defineProperty;var ra=Object.getOwnPropertyDescripto
       'worry', 'worth', 'wrap', 'wreck', 'wrestle', 'wrist', 'write', 'wrong', 'yard', 'year',
       'yellow', 'you', 'young', 'youth', 'zebra', 'zero', 'zone', 'zoo',
     ]);
+    const BIP39_WORD_INDEX = new Map(BIP39_ENGLISH_WORDS.map((word, index) => [word, index]));
     class StaleOperation extends Error {}
     class FormatError extends Error {}
 
@@ -1186,6 +1187,72 @@ var age=(()=>{var So=Object.defineProperty;var ra=Object.getOwnPropertyDescripto
         } finally { zeroize(bytes); }
       }
       throw new Error('Unknown passphrase generator format.');
+    }
+
+    // Cipherforge keys must be exactly 32 bytes. The word format is a valid
+    // 24-word BIP39 mnemonic (256 bits entropy + 8-bit checksum), so it can
+    // encode a Cipherforge key losslessly and be decoded back to the same key.
+    async function generateBip39Mnemonic() {
+      if (!globalThis.crypto || !globalThis.crypto.subtle || typeof globalThis.crypto.subtle.digest !== 'function') {
+        throw new Error('Web Crypto SHA-256 is unavailable in this browser.');
+      }
+      const entropy = randomBytes(32);
+      let digest = null;
+      let bits = null;
+      try {
+        digest = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', entropy));
+        bits = concatChunks([entropy, digest.subarray(0, 1)]);
+        let acc = 0, nbits = 0;
+        const words = [];
+        for (const byte of bits) {
+          acc = (acc << 8) | byte;
+          nbits += 8;
+          while (nbits >= 11) {
+            nbits -= 11;
+            words.push(BIP39_ENGLISH_WORDS[(acc >>> nbits) & 0x7ff]);
+            acc &= (1 << nbits) - 1;
+          }
+        }
+        if (words.length !== 24 || nbits !== 0) throw new Error('BIP39 encoding failed.');
+        return words.join(' ');
+      } finally {
+        zeroize(entropy, digest, bits);
+      }
+    }
+
+    async function decodeBip39Mnemonic(raw) {
+      if (!globalThis.crypto || !globalThis.crypto.subtle || typeof globalThis.crypto.subtle.digest !== 'function') {
+        throw new Error('Web Crypto SHA-256 is unavailable in this browser.');
+      }
+      const words = raw.trim().toLowerCase().split(/\s+/);
+      if (words.length !== 24) throw new Error('A 24-word BIP39 phrase must contain exactly 24 words.');
+      let acc = 0, nbits = 0;
+      const bytes = [];
+      for (const word of words) {
+        const index = BIP39_WORD_INDEX.get(word);
+        if (index === undefined) throw new Error('Invalid BIP39 word: "' + word + '".');
+        acc = (acc << 11) | index;
+        nbits += 11;
+        while (nbits >= 8) {
+          nbits -= 8;
+          bytes.push((acc >>> nbits) & 0xff);
+          acc &= (1 << nbits) - 1;
+        }
+      }
+      if (bytes.length !== 33 || nbits !== 0) throw new Error('Invalid 24-word BIP39 phrase length.');
+      const entropy = new Uint8Array(bytes.slice(0, 32));
+      const checksum = bytes[32];
+      let digest = null;
+      let ok = false;
+      try {
+        digest = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', entropy));
+        if (digest[0] !== checksum) throw new Error('Invalid 24-word BIP39 checksum; check the phrase for typos.');
+        ok = true;
+        return entropy;
+      } finally {
+        zeroize(digest);
+        if (!ok) zeroize(entropy);
+      }
     }
 
     function constantTimeEqual(a, b) {
@@ -1347,12 +1414,56 @@ var age=(()=>{var So=Object.defineProperty;var ra=Object.getOwnPropertyDescripto
       return new Uint8Array(out);
     }
 
-    // The CLI accepts exactly a 32-byte generated key, so the web edition does
-    // too. Anything else would produce files the CLI cannot open.
-    function parseSecretInput() {
+    function decodeHexSecret(text) {
+      if (!/^[0-9a-fA-F]{64}$/.test(text)) throw new Error('Secret is not a 64-character hexadecimal key.');
+      const bytes = new Uint8Array(32);
+      for (let i = 0; i < 32; i++) bytes[i] = parseInt(text.slice(i * 2, i * 2 + 2), 16);
+      return bytes;
+    }
+
+    function decodeBase64UrlSecret(text) {
+      if (!/^[A-Za-z0-9_-]{43}$/.test(text)) throw new Error('Secret is not a 43-character unpadded Base64url key.');
+      let bytes;
+      try {
+        bytes = decodeBase64NoPadStrict(text.replace(/-/g, '+').replace(/_/g, '/'));
+      } catch (e) {
+        throw new Error('Secret is not valid canonical Base64url: ' + e.message);
+      }
+      if (bytes.length !== 32) {
+        zeroize(bytes);
+        throw new Error('Secret must decode to exactly 32 bytes (got ' + bytes.length + ').');
+      }
+      return bytes;
+    }
+
+    function cipherforgeSecretFormat(raw) {
+      if (raw.trim().split(/\s+/).length === 24) return 'words';
+      if (/^[0-9a-fA-F]{64}$/.test(raw)) return 'hex';
+      if (/^[A-Za-z0-9_-]{43}$/.test(raw)) return 'base64url';
+      return 'base32';
+    }
+
+    function parseCipherforgeKeySync(raw, format) {
+      let bytes;
+      if (format === 'hex') bytes = decodeHexSecret(raw);
+      else if (format === 'base64url') bytes = decodeBase64UrlSecret(raw);
+      else bytes = decodeBase32(raw);
+      if (bytes.length !== 32) {
+        const got = bytes.length;
+        zeroize(bytes);
+        throw new Error('Secret must decode to exactly 32 bytes (got ' + got + ').');
+      }
+      return bytes;
+    }
+
+    // The browser accepts the same 32-byte Cipherforge key in Base32, hex,
+    // Base64url, or as a BIP39 24-word phrase. The cfo CLI accepts the default
+    // grouped Base32 representation.
+    async function parseSecretInput() {
       const raw = $('cf-secret-input').value.trim();
       if (!raw) throw new Error('Enter or generate a 32-byte secret key.');
-      const bytes = decodeBase32(raw);
+      const format = cipherforgeSecretFormat(raw);
+      const bytes = format === 'words' ? await decodeBip39Mnemonic(raw) : parseCipherforgeKeySync(raw, format);
       if (bytes.length !== 32) {
         const got = bytes.length;
         zeroize(bytes);
@@ -1369,7 +1480,9 @@ var age=(()=>{var So=Object.defineProperty;var ra=Object.getOwnPropertyDescripto
       return raw;
     }
 
-    function updateCfSecretHint() {
+    let secretHintSeq = 0;
+    async function updateCfSecretHint() {
+      const seq = ++secretHintSeq;
       const hint = $('cf-secret-hint');
       const lenEl = $('cf-secret-len');
       const rawEl = $('cf-secret-input');
@@ -1423,14 +1536,29 @@ var age=(()=>{var So=Object.defineProperty;var ra=Object.getOwnPropertyDescripto
         lenEl.dataset.tone = 'muted';
         return;
       }
+      const format = cipherforgeSecretFormat(raw);
       try {
-        const bytes = parseSecretInput();
+        let bytes;
+        if (format === 'words') {
+          hint.textContent = 'Checking 24-word phrase\u2026';
+          hint.dataset.tone = 'muted';
+          lenEl.textContent = '24 words';
+          lenEl.dataset.tone = 'muted';
+          bytes = await parseSecretInput();
+          if (seq !== secretHintSeq) { zeroize(bytes); return; }
+        } else {
+          bytes = parseCipherforgeKeySync(raw, format);
+        }
         zeroize(bytes);
-        hint.textContent = 'Valid 32-byte (256-bit) secret key.';
+        const generated = state.generatedPassphrase;
+        hint.textContent = generated && generated.value === raw
+          ? 'Generated ' + generated.label + ' key \u00b7 ' + generated.bits + ' bits of CSPRNG entropy.'
+          : 'Valid 32-byte (256-bit) secret key.';
         hint.dataset.tone = 'ok';
         lenEl.textContent = '32 bytes \u00b7 256 bits';
         lenEl.dataset.tone = 'ok';
       } catch (e) {
+        if (seq !== secretHintSeq) return;
         hint.textContent = e.message;
         hint.dataset.tone = 'error';
         lenEl.textContent = 'invalid';
@@ -1444,7 +1572,7 @@ var age=(()=>{var So=Object.defineProperty;var ra=Object.getOwnPropertyDescripto
       } else if (state.format === 'age') {
         $('cf-secret-input').placeholder = 'Enter an age passphrase (used exactly as typed) or generate a strong random one\u2026';
       } else {
-        $('cf-secret-input').placeholder = 'Paste a 32-byte RFC 4648 Base32 key (spaces, hyphens, case & padding ignored) or generate one\u2026';
+        $('cf-secret-input').placeholder = 'Paste a generated 32-byte key (Base32, hex, Base64url, or a 24-word phrase) or generate one\u2026';
       }
     }
 
@@ -1941,11 +2069,12 @@ var age=(()=>{var So=Object.defineProperty;var ra=Object.getOwnPropertyDescripto
       try {
         // --- Secret -----------------------------------------------------
         try {
-          secretBytes = parseSecretInput();
+          secretBytes = await parseSecretInput();
         } catch (e) {
           showCfError('Invalid secret: ' + e.message);
           return;
         }
+        ensureCurrent(epoch);
 
         // --- Step 1: acquire payload and check armor CRC ----------------
         let fileBytes;
@@ -2610,11 +2739,12 @@ var age=(()=>{var So=Object.defineProperty;var ra=Object.getOwnPropertyDescripto
       let plaintextIsOwnedCopy = false;
       try {
         try {
-          secretBytes = parseSecretInput();
+          secretBytes = await parseSecretInput();
         } catch (e) {
           showCfEncError('Invalid secret: ' + e.message);
           return;
         }
+        ensureCurrent(epoch);
 
         if (state.encrypt.fileBytes !== null) {
           plaintext = state.encrypt.fileBytes;
@@ -3032,10 +3162,10 @@ var age=(()=>{var So=Object.defineProperty;var ra=Object.getOwnPropertyDescripto
         ? 'age symmetric encryption uses scrypt and ChaCha20-Poly1305 with a passphrase. Generated passphrases have at least 256 bits of CSPRNG entropy. The passphrase is used exactly as typed (case and spaces count) and is never transmitted.'
         : (isPgp
           ? 'OpenPGP symmetric (password-based) encryption with AES-256. Generated passphrases have at least 256 bits of CSPRNG entropy. The passphrase is used exactly as typed (case and spaces count) and is never transmitted.'
-          : 'Generated keys are random 256-bit values \u2014 never use a passphrase. The key is used only in this tab and is never transmitted.');
+          : 'Generated keys encode 32 random bytes (256 bits) as Base32, hex, Base64url, or a 24-word BIP39 phrase. The key is used only in this tab and is never transmitted.');
       $('cf-secret-label').textContent = isAge ? 'age passphrase' : (isPgp ? 'OpenPGP passphrase' : 'Secret key');
       $('cf-gen-key-btn').textContent = isCipherforge ? 'Generate random key' : 'Generate random passphrase';
-      $('cf-gen-format-wrap').hidden = isCipherforge;
+      $('cf-gen-format-words-option').textContent = '24-word phrase \u00b7 ' + (isCipherforge ? '256' : '264') + '-bit';
       $('cf-copy-key-btn').textContent = isCipherforge ? 'Copy key' : 'Copy passphrase';
       const visible = $('cf-secret-input').type !== 'password';
       const noun = isCipherforge ? 'key' : 'passphrase';
@@ -3239,19 +3369,31 @@ var age=(()=>{var So=Object.defineProperty;var ra=Object.getOwnPropertyDescripto
         updateCfSecretHint();
       });
 
-      $('cf-gen-key-btn').addEventListener('click', () => {
+      $('cf-gen-key-btn').addEventListener('click', async () => {
+        const originFormat = state.format;
+        const generationEpoch = state.epoch;
         try {
-          if (state.format === 'cipherforge') {
-            const secret = randomBytes(32);
-            try { secretInput.value = encodeBase32(secret).replace(/(.{4})(?=.)/g, '$1-'); } finally { zeroize(secret); }
-            state.generatedPassphrase = null;
-            invalidateAllResults();
-            updateCfSecretHint();
-            showToast('Generated a 256-bit random key \u2014 save it somewhere safe.');
-            return;
-          }
           const selected = $('cf-gen-format').value;
           const format = Object.prototype.hasOwnProperty.call(PASSPHRASE_GENERATOR_FORMATS, selected) ? selected : 'base32';
+          if (originFormat === 'cipherforge') {
+            let secretText, bits, label;
+            if (format === 'words') {
+              secretText = await generateBip39Mnemonic();
+              bits = 256;
+              label = '24-word phrase';
+            } else {
+              secretText = generatePassphraseForFormat(format);
+              bits = PASSPHRASE_GENERATOR_FORMATS[format].bits;
+              label = PASSPHRASE_GENERATOR_FORMATS[format].label;
+            }
+            if (state.format !== originFormat || state.epoch !== generationEpoch) return;
+            secretInput.value = secretText;
+            state.generatedPassphrase = { value: secretText, bits, label };
+            invalidateAllResults();
+            updateCfSecretHint();
+            showToast('Generated ' + label + ' key \u00b7 ' + bits + ' bits of CSPRNG entropy. Save it somewhere safe.');
+            return;
+          }
           const meta = PASSPHRASE_GENERATOR_FORMATS[format];
           const phrase = generatePassphraseForFormat(format);
           secretInput.value = phrase;
