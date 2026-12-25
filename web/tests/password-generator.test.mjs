@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { openPage } from './cdp.mjs';
+import { enableFastAgeEncryption } from './age-node.mjs';
 
 const pageUrl = 'file:///' + resolve('web/cipherforge_web.html').replace(/\\/g, '/');
 const wordlist = readFileSync(resolve('web/third-party/bip39/english.txt'), 'utf8').trim().split(/\r?\n/);
@@ -34,6 +35,7 @@ function ok(name, cond, detail) {
   checks++;
 }
 const page = await openPage(pageUrl, { width: 1280, height: 1100 });
+await enableFastAgeEncryption(page);
 
 async function readGeneratorState() {
   return await page.evaluate(`({

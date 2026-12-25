@@ -3,7 +3,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { openPage } from './cdp.mjs';
 
 const pageUrl = 'file:///' + resolve('web/cipherforge_web.html').replace(/\\/g, '/');
-const APP_NAME = 'Cipherforge Multi-Format Encryptor';
+const APP_NAME = 'Multi-Format Encryptor';
 let checks = 0;
 function ok(name, cond, detail) {
   console.log((cond ? 'PASS' : 'FAIL') + '  ' + name + (detail ? ' — ' + detail : ''));
@@ -59,9 +59,18 @@ try {
     h1: document.querySelector('h1').textContent,
     meta: document.querySelector('meta[name="description"]').content,
     oldBrandVisible: document.body.innerText.includes('Cipherforge Studio'),
-    introTitle: document.getElementById('cf-intro-title').textContent,
-    introHistory: document.getElementById('cf-intro-history').textContent,
-    introSecurity: document.getElementById('cf-intro-security').textContent,
+    introCopy: document.getElementById('cf-intro-copy').textContent,
+    introParagraphCount: document.querySelectorAll('#cf-intro p').length,
+    introHasOldHeadings: document.getElementById('cf-intro').innerText.includes('History & purpose') || document.getElementById('cf-intro').innerText.includes('Security:'),
+    introFullWidth: (() => {
+      const p = document.getElementById('cf-intro-copy');
+      const panel = document.getElementById('cf-intro');
+      const style = getComputedStyle(panel);
+      const content = panel.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      return { paragraphWidth: p.getBoundingClientRect().width, contentWidth: content, maxWidth: getComputedStyle(p).maxWidth };
+    })(),
+    brandSub: document.getElementById('cf-brand-meta').textContent,
+    footer: document.getElementById('cf-footer-meta').textContent,
     dropzoneBorder: [...document.querySelectorAll('.dropzone')].map(el => getComputedStyle(el).borderTopStyle),
     styleHasDashed: document.querySelector('style').textContent.includes('dashed'),
     headerGroups: [...document.querySelectorAll('.header-actions > .control-group')].map(g => ({ label: g.querySelector('.control-label').textContent, buttons: g.querySelectorAll('button,a,select').length })),
@@ -71,8 +80,9 @@ try {
   })`);
   eq('renamed title', brand.title, APP_NAME);
   eq('renamed h1', brand.h1, APP_NAME);
-  ok('meta description uses the new name', brand.meta.startsWith(APP_NAME + ' —'), brand.meta);
+  ok('meta description is product-neutral', brand.meta.startsWith('Local, offline-capable') && !brand.meta.includes('Cipherforge'), brand.meta);
   ok('old Studio name is absent from visible text', brand.oldBrandVisible === false);
+  ok('Cipherforge product name removed from title, h1, brand, footer', !brand.title.includes('Cipherforge') && !brand.h1.includes('Cipherforge') && !brand.brandSub.includes('Cipherforge') && !brand.footer.includes('Cipherforge'), `${brand.title} / ${brand.brandSub} / ${brand.footer}`);
   eq('default theme is dark', first.theme, 'dark');
   eq('theme selector shows dark', first.selectValue, 'dark');
   ok('meta color-scheme allows dark and light', first.metaScheme.includes('dark') && first.metaScheme.includes('light'), first.metaScheme);
@@ -90,21 +100,18 @@ try {
   eq('encrypt output groups Copy, Download, Continue', JSON.stringify(brand.outputGroups), JSON.stringify(['Copy', 'Download', 'Continue']));
 
   console.log('\n== Per-format introduction text ==');
-  ok('Cipherforge intro is about the native format', brand.introTitle === 'About Cipherforge' && brand.introHistory.includes('native format') && brand.introHistory.includes('cfo'), brand.introTitle);
-  ok('Cipherforge intro explains security', brand.introSecurity.includes('AES-256-GCM') && brand.introSecurity.includes('HMAC') && brand.introSecurity.includes('locally'), brand.introSecurity);
+  ok('intro is one long paragraph without old headings', brand.introParagraphCount === 1 && brand.introHasOldHeadings === false, `${brand.introParagraphCount} paragraphs`);
+  ok('intro combines history and security into one paragraph', brand.introCopy.includes('native format') && brand.introCopy.includes('cfo') && brand.introCopy.includes('AES-256-GCM') && brand.introCopy.includes('locally'), brand.introCopy);
+  ok('intro paragraph flows to the full inner width', brand.introFullWidth.maxWidth === 'none' && Math.abs(brand.introFullWidth.paragraphWidth - brand.introFullWidth.contentWidth) < 1.5, JSON.stringify(brand.introFullWidth));
   await page.evaluate("document.getElementById('cf-format-openpgp').click(); true");
   await sleep(100);
-  const pgpIntro = await page.evaluate("({title:document.getElementById('cf-intro-title').textContent,history:document.getElementById('cf-intro-history').textContent,security:document.getElementById('cf-intro-security').textContent,keyLabel:document.getElementById('cf-key-actions-label').textContent})");
-  eq('OpenPGP intro title switches', pgpIntro.title, 'About OpenPGP');
-  ok('OpenPGP intro covers history', pgpIntro.history.includes('GnuPG') && pgpIntro.history.includes('1991'), pgpIntro.history);
-  ok('OpenPGP intro covers security policy', pgpIntro.security.includes('AES-256') && pgpIntro.security.includes('SEIPD v1') && pgpIntro.security.includes('locally'), pgpIntro.security);
+  const pgpIntro = await page.evaluate("({copy:document.getElementById('cf-intro-copy').textContent,keyLabel:document.getElementById('cf-key-actions-label').textContent})");
+  ok('OpenPGP intro switches to a combined paragraph', pgpIntro.copy.includes('GnuPG') && pgpIntro.copy.includes('1991') && pgpIntro.copy.includes('AES-256') && pgpIntro.copy.includes('SEIPD v1') && pgpIntro.copy.includes('locally'), pgpIntro.copy);
   eq('key action label says Passphrase actions in OpenPGP mode', pgpIntro.keyLabel, 'Passphrase actions');
   await page.evaluate("document.getElementById('cf-format-age').click(); true");
   await sleep(100);
-  const ageIntro = await page.evaluate("({title:document.getElementById('cf-intro-title').textContent,history:document.getElementById('cf-intro-history').textContent,security:document.getElementById('cf-intro-security').textContent})");
-  eq('age intro title switches', ageIntro.title, 'About age');
-  ok('age intro covers history', ageIntro.history.includes('age') && ageIntro.history.includes('Filippo Valsorda'), ageIntro.history);
-  ok('age intro covers security policy', ageIntro.security.includes('scrypt') && ageIntro.security.includes('ChaCha20-Poly1305') && ageIntro.security.includes('locally'), ageIntro.security);
+  const ageIntro = await page.evaluate("({copy:document.getElementById('cf-intro-copy').textContent})");
+  ok('age intro switches to a combined paragraph', ageIntro.copy.includes('age') && ageIntro.copy.includes('Filippo Valsorda') && ageIntro.copy.includes('scrypt') && ageIntro.copy.includes('ChaCha20-Poly1305') && ageIntro.copy.includes('locally'), ageIntro.copy);
   await page.evaluate("document.getElementById('cf-format-cipherforge').click(); true");
   await sleep(100);
 
@@ -151,7 +158,7 @@ try {
   const armor = await page.evaluate("document.getElementById('cf-enc-armor-out').textContent");
   const armorLines = armor.trim().split('\n');
   eq('OpenPGP armor starts with PGP message header', armorLines[0], '-----BEGIN PGP MESSAGE-----');
-  eq('OpenPGP armor carries the implementation identifier', armorLines[1], 'Version: Cipherforge Multi-Format Encryptor');
+  eq('OpenPGP armor carries the implementation identifier without Cipherforge', armorLines[1], 'Version: Multi-Format Encryptor');
   eq('blank line follows the OpenPGP armor header', armorLines[2], '');
   ok('OpenPGP armor still carries its CRC-24 line', /^=[A-Za-z0-9+/]{4}$/.test(armorLines[armorLines.length - 2]), armorLines[armorLines.length - 2]);
   await page.evaluate("document.getElementById('cf-enc-send-to-dec-btn').click(); true");
@@ -164,6 +171,16 @@ try {
   console.log('\n== Responsive overflow after font increase ==');
   await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
   await sleep(180);
+  const mobileClosed = await page.evaluate("(() => { const h=document.querySelector('.app-header'); const b=document.getElementById('cf-mobile-menu-btn'); const a=document.getElementById('cf-header-actions'); return {headerHeight:h.getBoundingClientRect().height, viewportHeight:innerHeight, position:getComputedStyle(h).position, actionsDisplay:getComputedStyle(a).display, buttonDisplay:getComputedStyle(b).display, buttonText:b.textContent, expanded:b.getAttribute('aria-expanded')}; })()");
+  ok('mobile header is compact and takes far less than half the screen', mobileClosed.headerHeight < 110 && mobileClosed.headerHeight < mobileClosed.viewportHeight * 0.2, JSON.stringify(mobileClosed));
+  ok('mobile header is not sticky and controls are collapsed by default', mobileClosed.position === 'static' && mobileClosed.actionsDisplay === 'none' && mobileClosed.buttonDisplay !== 'none' && mobileClosed.expanded === 'false', JSON.stringify(mobileClosed));
+  await page.evaluate("document.getElementById('cf-mobile-menu-btn').click(); true");
+  const mobileOpen = await page.evaluate("(() => { const h=document.querySelector('.app-header'); const b=document.getElementById('cf-mobile-menu-btn'); const a=document.getElementById('cf-header-actions'); return {headerHeight:h.getBoundingClientRect().height, menuOpen:h.classList.contains('menu-open'), actionsDisplay:getComputedStyle(a).display, buttonText:b.textContent, expanded:b.getAttribute('aria-expanded')}; })()");
+  ok('mobile Controls button expands the grouped controls', mobileOpen.menuOpen && mobileOpen.actionsDisplay === 'flex' && mobileOpen.expanded === 'true' && mobileOpen.buttonText === 'Close controls' && mobileOpen.headerHeight > mobileClosed.headerHeight, JSON.stringify(mobileOpen));
+  await page.evaluate("document.getElementById('cf-format-age').click(); true");
+  await sleep(80);
+  const mobileAfterSelect = await page.evaluate("({menuOpen:document.querySelector('.app-header').classList.contains('menu-open'), actionsDisplay:getComputedStyle(document.getElementById('cf-header-actions')).display, expanded:document.getElementById('cf-mobile-menu-btn').getAttribute('aria-expanded')})");
+  ok('choosing a format closes the mobile menu', mobileAfterSelect.menuOpen === false && mobileAfterSelect.actionsDisplay === 'none' && mobileAfterSelect.expanded === 'false', JSON.stringify(mobileAfterSelect));
   const mobile = await page.evaluate("({innerWidth, scrollWidth: document.documentElement.scrollWidth, overflows: [...document.querySelectorAll('body *')].filter(el => { const r=el.getBoundingClientRect(); return r.width>0 && (r.right>innerWidth+1 || r.left<-1); }).slice(0,10).map(el => (el.id ? '#'+el.id : el.tagName+'.'+el.className))})");
   ok('no horizontal overflow at 390px with 25% larger text', mobile.scrollWidth <= mobile.innerWidth + 1 && mobile.overflows.length === 0, JSON.stringify(mobile));
 

@@ -274,7 +274,7 @@ async function testGoFixture(page, tag, entry) {
         links: [...document.querySelectorAll('link')].map((l) => l.rel + ':' + l.href.slice(0, 40)),
       };
     })()`);
-  eq('title', init.title, 'Cipherforge Multi-Format Encryptor');
+  eq('title', init.title, 'Multi-Format Encryptor');
     ok('Web Crypto available + warning hidden', init.warningHidden === true);
     eq('style attributes zero (CSP-strict)', init.styleAttrs, 0);
     eq('all buttons type=button', init.badButtons, 0);

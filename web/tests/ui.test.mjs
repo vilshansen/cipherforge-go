@@ -55,7 +55,7 @@ try {
       allText: visibleText,
     };
   })()`);
-  eq('title has no version', initial.title, 'Cipherforge Multi-Format Encryptor');
+  eq('title has no version', initial.title, 'Multi-Format Encryptor');
   ok('meta description has no version', !/v9|v11/i.test(initial.metaDesc), initial.metaDesc);
   eq('visible text has no v9/v11 refs in default Cipherforge view', initial.visibleHasV9, false);
   ok('visible text says Cipherforge', initial.visibleTextStart.includes('Cipherforge'));
@@ -65,8 +65,8 @@ try {
   eq('Encrypt panel is visible by default', initial.encryptPanelHidden, false);
   eq('Decrypt panel is hidden by default', initial.decryptPanelHidden, true);
   eq('format label is just Cipherforge', initial.formatCipherforge, 'Cipherforge');
-  ok('brand says Cipherforge without versions', initial.brand.startsWith('Cipherforge') && !/v9|v11/.test(initial.brand), initial.brand);
-  ok('footer says Cipherforge without versions', initial.footer.startsWith('Cipherforge') && !/v9|v11/.test(initial.footer), initial.footer);
+  ok('brand subtitle is product- and version-neutral', initial.brand === 'AES-256-GCM • HKDF-SHA256', initial.brand);
+  ok('footer metadata is Cipherforge-name- and version-neutral', initial.footer === 'RFC 4880 CRC-24', initial.footer);
   eq('decrypt button text exact', initial.decryptButton, 'Verify & decrypt Cipherforge');
   ok('encrypt button text has Cipherforge without v9', initial.encryptButton.includes('Cipherforge') && !/v9/.test(initial.encryptButton), initial.encryptButton);
   ok('encrypt description has Cipherforge without v9', initial.encryptDesc.includes('Cipherforge') && !/v9/.test(initial.encryptDesc), initial.encryptDesc);

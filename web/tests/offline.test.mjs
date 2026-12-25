@@ -1,9 +1,11 @@
 import { resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { openPage } from './cdp.mjs';
+import { enableFastAgeEncryption } from './age-node.mjs';
 
 const url = 'file:///' + resolve('web/cipherforge_web.html').replace(/\\/g, '/');
 const page = await openPage(url, { offline: true, width: 1280, height: 1000 });
+await enableFastAgeEncryption(page);
 let checks = 0;
 function ok(name, cond, detail) { console.log((cond ? 'PASS' : 'FAIL') + '  ' + name + (detail ? ' — ' + detail : '')); if (!cond) throw new Error('failed: ' + name); checks++; }
 async function runSelfTest(format) {

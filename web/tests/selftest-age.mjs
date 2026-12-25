@@ -1,10 +1,12 @@
 import { resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { openPage } from './cdp.mjs';
+import { enableFastAgeEncryption } from './age-node.mjs';
 
 const url = 'file:///' + resolve('web/cipherforge_web.html').replace(/\\/g, '/');
 const dlDir = resolve('.build/web-prod/downloads-agesmoke');
 const page = await openPage(url, { downloadDir: dlDir, width: 1280, height: 1100 });
+await enableFastAgeEncryption(page);
 try {
   console.log('initial', await page.evaluate(`({age: typeof globalThis.age, methods: globalThis.age ? Object.keys(globalThis.age) : null, scripts: document.querySelectorAll('script').length})`));
   console.log('log entries after load', page.events.filter(e => e.method === 'Log.entryAdded').slice(0, 5).map(e => e.params.entry.level + ': ' + e.params.entry.text));

@@ -5,15 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="color-scheme" content="dark light" />
   <meta name="referrer" content="no-referrer" />
-  <meta name="description" content="Cipherforge Multi-Format Encryptor — a local, offline-capable browser encryptor and decryptor for Cipherforge (.cfo), OpenPGP, and age files." />
+  <meta name="description" content="Local, offline-capable browser encryption and decryption for .cfo, OpenPGP, and age files." />
   <!--
     Production CSP: the page is fully self-contained. All styling and scripting are
     pinned by SHA-256 hashes below, so no other script, stylesheet, font, image or
     network connection can load. If you edit the embedded style or script block,
     the matching hash must be recomputed or the browser will refuse to run it.
   -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-fqEe4eQWzj0+kMGdU/Q02B0jAqcdMyTeo/rGhrG4p04=' 'sha256-O6BdaM16LYr+Cw6CIOqrMcplxVzoYUy5tadI/Zh2F5I=' 'sha256-vyLozw4UhvofaMtzVOzBLQ3i3H4JvzeovPmY5ulva3Q=' 'wasm-unsafe-eval'; style-src 'sha256-acB9bHi1sH9DuIRZMbX8jEFPXKXZMgwnuQSOoO09lnw='; img-src data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'" />
-  <title>Cipherforge Multi-Format Encryptor</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-fqEe4eQWzj0+kMGdU/Q02B0jAqcdMyTeo/rGhrG4p04=' 'sha256-O6BdaM16LYr+Cw6CIOqrMcplxVzoYUy5tadI/Zh2F5I=' 'sha256-7750KdNFcjrxV4kXODrz8PXZX0tGstqfuwJMHlOz7F0=' 'wasm-unsafe-eval'; style-src 'sha256-MpurTrD99SzFKpiMRiK0ClvRzprzUpCd2hwbnotiosA='; img-src data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'" />
+  <title>Multi-Format Encryptor</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%230891b2'/%3E%3Cpath d='M7 11V8a5 5 0 0 1 10 0v3' stroke='white' stroke-width='2' fill='none'/%3E%3Crect x='5' y='11' width='14' height='9' rx='2' fill='white'/%3E%3C/svg%3E" />
   <style>
     :root {
@@ -163,10 +163,7 @@
       background: linear-gradient(135deg, rgb(var(--cyan-rgb) / 0.09), transparent 58%), var(--panel);
       box-shadow: var(--card-shadow);
     }
-    .intro-eyebrow { color: var(--cyan-300); font: 600 0.65625rem/1.3 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; }
-    .intro-title { margin: 4px 0 8px; color: var(--heading); font-size: 1.3125rem; font-weight: 650; line-height: 1.25; }
-    .intro-copy { margin: 5px 0 0; max-width: 96ch; color: var(--muted); font-size: 0.75rem; line-height: 1.6; }
-    .intro-copy strong { color: var(--text); }
+    .intro-copy { margin: 0; width: 100%; max-width: none; color: var(--muted); font-size: 0.75rem; line-height: 1.6; }
 
     /* Header */
     .app-header {
@@ -236,6 +233,7 @@
     .control-group { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; min-width: 0; padding-left: 14px; border-left: 1px solid var(--border); }
     .control-group:first-child { border-left: 0; padding-left: 0; }
     .control-label { color: var(--muted); font: 600 0.65625rem/1.3 var(--sans); letter-spacing: 0.08em; text-transform: uppercase; }
+    .mobile-menu-toggle { display: none; }
     .theme-select { padding: 6px 8px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--button-neutral-bg); color: var(--button-neutral-text); font: 600 0.71875rem/1.2 var(--sans); }
     .theme-select:focus-visible { outline: 2px solid var(--cyan-400); outline-offset: 2px; }
     .btn {
@@ -488,6 +486,23 @@
     .toast.show { opacity: 1; transform: none; }
     .clipboard-proxy { position: fixed; left: -9999px; top: 0; width: 1px; height: 1px; opacity: 0; }
 
+    @media (max-width: 820px) {
+      .app-header { position: static; }
+      .header-inner { align-items: center; flex-wrap: nowrap; justify-content: space-between; gap: 8px; min-height: 0; padding-block: 8px; }
+      .app-header.menu-open .header-inner { flex-wrap: wrap; }
+      .brand { flex: 1 1 auto; gap: 10px; }
+      .brand-mark { width: 34px; height: 34px; }
+      .brand h1 { font-size: 0.95rem; line-height: 1.2; }
+      .brand-sub { display: none; }
+      .mobile-menu-toggle { display: inline-flex; flex: none; }
+      .header-actions { display: none; flex-basis: 100%; flex-direction: column; align-items: stretch; gap: 10px; padding-top: 8px; border-top: 1px solid var(--border); }
+      .app-header.menu-open .header-actions { display: flex; }
+      .header-actions .control-group { border-left: 0; padding-left: 0; }
+      .header-actions .control-group .segmented { width: 100%; }
+      .header-actions .control-group .segmented .seg-btn { flex: 1; }
+      .header-actions .control-group .button-row { width: 100%; }
+      .header-actions .control-group .theme-select { width: 100%; }
+    }
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
       html { scroll-behavior: auto; }
@@ -507,11 +522,12 @@
           </svg>
         </div>
         <div>
-          <h1>Cipherforge Multi-Format Encryptor</h1>
-          <p class="brand-sub"><span class="status-dot" aria-hidden="true"></span><span id="cf-brand-meta">Cipherforge &bull; AES-256-GCM &bull; HKDF-SHA256</span></p>
+          <h1>Multi-Format Encryptor</h1>
+          <p class="brand-sub"><span class="status-dot" aria-hidden="true"></span><span id="cf-brand-meta">AES-256-GCM &bull; HKDF-SHA256</span></p>
         </div>
       </div>
-      <div class="header-actions">
+      <button type="button" id="cf-mobile-menu-btn" class="btn btn-secondary btn-sm mobile-menu-toggle" aria-expanded="false" aria-controls="cf-header-actions">Controls</button>
+      <div class="header-actions" id="cf-header-actions">
         <div class="control-group">
           <span class="control-label" aria-hidden="true">Format</span>
           <div class="segmented" role="group" aria-label="Encryption format">
@@ -550,14 +566,11 @@
       <strong>Web Crypto is unavailable in this context.</strong> Encryption and decryption need <code>window.crypto.subtle</code>, which browsers expose only in a secure context (HTTPS, localhost, or this file opened directly). Nothing you enter is sent anywhere.
     </div>
     <noscript>
-      <div class="notice notice-error">JavaScript is required. Cipherforge Multi-Format Encryptor performs all cryptography locally in your browser and makes no network requests.</div>
+      <div class="notice notice-error">JavaScript is required. Multi-Format Encryptor performs all cryptography locally in your browser and makes no network requests.</div>
     </noscript>
 
-    <section class="intro-panel" id="cf-intro" aria-labelledby="cf-intro-title">
-      <div class="intro-eyebrow">Selected format</div>
-      <h2 id="cf-intro-title" class="intro-title">About Cipherforge</h2>
-      <p class="intro-copy"><strong>History &amp; purpose:</strong> <span id="cf-intro-history">Cipherforge is the native format of this project, designed alongside the cfo command-line tool for streaming authenticated file encryption.</span></p>
-      <p class="intro-copy"><strong>Security:</strong> <span id="cf-intro-security">AES-256-GCM in authenticated 1 MiB segments with HKDF-SHA256 key derivation, trailer and key-commitment HMACs, and a CRC-24 armor check. Every verification runs locally before plaintext is released.</span></p>
+    <section class="intro-panel" id="cf-intro" aria-label="About the selected format">
+      <p id="cf-intro-copy" class="intro-copy">Cipherforge is the native format of this project, designed alongside the cfo command-line tool for streaming authenticated file encryption. AES-256-GCM in authenticated 1 MiB segments with HKDF-SHA256 key derivation, trailer and key-commitment HMACs, and a CRC-24 armor check. Every verification runs locally before plaintext is released.</p>
     </section>
 
     <!-- Secret key -->
@@ -833,7 +846,7 @@
         <section class="card" aria-labelledby="cf-enc-output-title">
           <div class="section-head">
             <div>
-              <h2 id="cf-enc-output-title" class="card-title">ASCII-armored Cipherforge output</h2>
+              <h2 id="cf-enc-output-title" class="card-title">ASCII-armored encrypted output</h2>
               <p id="cf-enc-meta" class="card-desc mono">No encrypted output yet.</p>
             </div>
             <div class="control-groups">
@@ -869,7 +882,7 @@
   <footer class="app-footer">
     <div class="shell footer-inner">
       <span>All encryption and decryption happens locally in this tab. Nothing is uploaded.</span>
-      <span id="cf-footer-meta">Cipherforge &bull; RFC 4880 CRC-24</span>
+      <span id="cf-footer-meta">RFC 4880 CRC-24</span>
     </div>
   </footer>
 
@@ -1196,7 +1209,7 @@ var age=(()=>{var So=Object.defineProperty;var ra=Object.getOwnPropertyDescripto
     ]);
     const BIP39_WORD_INDEX = new Map(BIP39_ENGLISH_WORDS.map((word, index) => [word, index]));
 
-    const APP_NAME = 'Cipherforge Multi-Format Encryptor';
+    const APP_NAME = 'Multi-Format Encryptor';
     const PGP_ARMOR_IDENTIFIER = 'Version: ' + APP_NAME;
     const THEME_STORAGE_KEY = 'cipherforge-theme';
     const FORMAT_INTROS = Object.freeze({
@@ -3275,12 +3288,22 @@ var age=(()=>{var So=Object.defineProperty;var ra=Object.getOwnPropertyDescripto
     // =====================================================================
     // Mode switching and event wiring
     // =====================================================================
+    function setMobileMenuOpen(open) {
+      const header = document.querySelector('.app-header');
+      const btn = $('cf-mobile-menu-btn');
+      const isOpen = !!open;
+      header.classList.toggle('menu-open', isOpen);
+      btn.setAttribute('aria-expanded', String(isOpen));
+      btn.textContent = isOpen ? 'Close controls' : 'Controls';
+    }
+
     function setCfPanelMode(mode) {
       const isDecrypt = mode !== 'encrypt';
       $('cf-decrypt-panel').hidden = !isDecrypt;
       $('cf-encrypt-panel').hidden = isDecrypt;
       $('cf-mode-decrypt').setAttribute('aria-pressed', String(isDecrypt));
       $('cf-mode-encrypt').setAttribute('aria-pressed', String(!isDecrypt));
+      setMobileMenuOpen(false);
     }
 
     function setDecryptDetailsVisible(visible) {
@@ -3330,12 +3353,12 @@ var age=(()=>{var So=Object.defineProperty;var ra=Object.getOwnPropertyDescripto
         ? 'age \u00b7 scrypt \u00b7 ChaCha20-Poly1305'
         : (isPgp
           ? 'OpenPGP \u00b7 Symmetric \u00b7 AES-256 \u00b7 S2K'
-          : 'Cipherforge \u2022 AES-256-GCM \u2022 HKDF-SHA256');
+          : 'AES-256-GCM \u2022 HKDF-SHA256');
       $('cf-footer-meta').textContent = isAge
         ? 'age \u00b7 scrypt \u00b7 ChaCha20-Poly1305 \u00b7 STREAM'
         : (isPgp
           ? 'OpenPGP symmetric \u2022 AES-256 \u2022 SEIPD v1'
-          : 'Cipherforge \u2022 RFC 4880 CRC-24');
+          : 'RFC 4880 CRC-24');
 
       $('cf-key-title-text').textContent = isAge ? 'age passphrase' : (isPgp ? 'OpenPGP passphrase' : 'Secret key');
       $('cf-key-title-note').textContent = isAge
@@ -3348,9 +3371,7 @@ var age=(()=>{var So=Object.defineProperty;var ra=Object.getOwnPropertyDescripto
           : 'Generated keys encode 32 random bytes (256 bits) as Base32, hex, Base64url, or a 24-word BIP39 phrase. The key is used only in this tab and is never transmitted.');
       $('cf-secret-label').textContent = isAge ? 'age passphrase' : (isPgp ? 'OpenPGP passphrase' : 'Secret key');
       const intro = FORMAT_INTROS[state.format];
-      $('cf-intro-title').textContent = 'About ' + intro.title;
-      $('cf-intro-history').textContent = intro.history;
-      $('cf-intro-security').textContent = intro.security;
+      $('cf-intro-copy').textContent = intro.history + ' ' + intro.security;
       $('cf-gen-key-btn').textContent = isCipherforge ? 'Generate random key' : 'Generate random passphrase';
       $('cf-gen-format-words-option').textContent = '24-word phrase \u00b7 ' + (isCipherforge ? '256' : '264') + '-bit';
       $('cf-key-actions-label').textContent = isCipherforge ? 'Key actions' : 'Passphrase actions';
@@ -3394,7 +3415,7 @@ var age=(()=>{var So=Object.defineProperty;var ra=Object.getOwnPropertyDescripto
           ? 'Enter text to encrypt with OpenPGP (or drag & drop any file here)\u2026'
           : 'Enter text to encrypt with Cipherforge (or drag & drop any file here)\u2026');
       $('cf-encrypt-btn').textContent = isAge ? 'Encrypt with age' : (isPgp ? 'Encrypt with OpenPGP (AES-256)' : 'Encrypt with Cipherforge');
-      $('cf-enc-output-title').textContent = isAge ? 'ASCII-armored age output' : (isPgp ? 'ASCII-armored OpenPGP output' : 'ASCII-armored Cipherforge output');
+      $('cf-enc-output-title').textContent = isAge ? 'ASCII-armored age output' : (isPgp ? 'ASCII-armored OpenPGP output' : 'ASCII-armored encrypted output');
       $('cf-enc-dl-armor-btn').textContent = isAge ? 'Download .age.asc' : (isPgp ? 'Download .asc' : 'Download .cfo.asc');
       $('cf-enc-dl-bin-btn').textContent = isAge ? 'Download .age' : (isPgp ? 'Download .pgp' : 'Download .cfo');
     }
@@ -3409,6 +3430,7 @@ var age=(()=>{var So=Object.defineProperty;var ra=Object.getOwnPropertyDescripto
       resetEncryptResultUI();
       applyFormatUI();
       updateCfSecretHint();
+      setMobileMenuOpen(false);
       showToast(next === 'age'
         ? 'Switched to age symmetric encryption.'
         : (next === 'openpgp' ? 'Switched to OpenPGP symmetric (AES-256).' : 'Switched to Cipherforge.'));
@@ -3551,6 +3573,12 @@ var age=(()=>{var So=Object.defineProperty;var ra=Object.getOwnPropertyDescripto
       $('cf-theme-select').addEventListener('change', (e) => {
         applyTheme(e.currentTarget.value, true);
         showToast(e.currentTarget.value === 'light' ? 'Light theme enabled.' : 'Dark theme enabled.');
+      });
+      $('cf-mobile-menu-btn').addEventListener('click', () => {
+        setMobileMenuOpen($('cf-mobile-menu-btn').getAttribute('aria-expanded') !== 'true');
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && $('cf-mobile-menu-btn').getAttribute('aria-expanded') === 'true') setMobileMenuOpen(false);
       });
 
       // --- Secret key ---

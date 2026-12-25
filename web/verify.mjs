@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Dependency-free integrity check for the self-contained Cipherforge Multi-Format Encryptor page.
+// Dependency-free integrity check for the self-contained Multi-Format Encryptor page.
 // Run: node web/verify.mjs
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';

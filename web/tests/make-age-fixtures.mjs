@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, wri
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PYTHON_PATH, AGE_PATH, AGE_KEYGEN_PATH, resetDir } from './tools.mjs';
+import { loadAgeForNode, FAST_AGE_SCRYPT_LOG_N } from './age-node.mjs';
 
 const root = process.cwd();
 const age = AGE_PATH;
@@ -15,6 +16,7 @@ const fixtures = resolve('.build/web-prod/fixtures');
 const dir = resolve('.build/web-prod/age-fixtures');
 resetDir(dir);
 const passphrase = 'age symmetric web test passphrase 2026';
+const ageLib = loadAgeForNode();
 
 function agePty(mode, pass, args, label) {
   const r = spawnSync(python, [ptyHelper, mode, pass, ...args], { encoding: 'utf8', timeout: 120000, env: { ...process.env, AGE_PATH: age } });
@@ -29,6 +31,15 @@ function encryptFile(plainName, outName, { armor = false } = {}) {
   if (!existsSync(out)) throw new Error('age CLI did not create ' + out);
 }
 
+async function encryptFast(plainName, outName, { armor = false } = {}) {
+  const plaintext = new Uint8Array(readFileSync(join(fixtures, plainName)));
+  const encrypter = new ageLib.Encrypter();
+  encrypter.setScryptWorkFactor(FAST_AGE_SCRYPT_LOG_N);
+  encrypter.setPassphrase(passphrase);
+  const ciphertext = await encrypter.encrypt(plaintext);
+  writeFileSync(join(dir, outName), armor ? ageLib.armor.encode(ciphertext) : ciphertext);
+}
+
 const sha = (b) => createHash('sha256').update(b).digest('hex');
 const cases = {};
 function add(id, plainName, file, extra = {}) {
@@ -36,12 +47,19 @@ function add(id, plainName, file, extra = {}) {
   cases[id] = { plaintext: plainName, file, plaintextSize: p.length, sha256: sha(p), ...extra };
 }
 
-add('hello-binary', 'hello.txt', 'hello.txt.age'); encryptFile('hello.txt', 'hello.txt.age');
-add('hello-armor', 'hello.txt', 'hello.txt.age.asc'); encryptFile('hello.txt', 'hello.txt.age.asc', { armor: true });
-add('allbytes-binary', 'allbytes.bin', 'allbytes.bin.age'); encryptFile('allbytes.bin', 'allbytes.bin.age');
-add('empty-binary', 'empty.bin', 'empty.bin.age'); encryptFile('empty.bin', 'empty.bin.age');
-add('empty-armor', 'empty.bin', 'empty.bin.age.asc'); encryptFile('empty.bin', 'empty.bin.age.asc', { armor: true });
-add('multi-binary', 'multi-2.5m.bin', 'multi-2.5m.bin.age'); encryptFile('multi-2.5m.bin', 'multi-2.5m.bin.age');
+// Fast fixtures use the same official age-encryption library at logN 14 so the
+// browser suite spends its time on behavior rather than 29 repeated logN-18
+// scrypt runs. A real age CLI binary fixture and the browser default-work-
+// factor tests below keep full-cost interoperability covered.
+add('hello-binary', 'hello.txt', 'hello.txt.age'); await encryptFast('hello.txt', 'hello.txt.age');
+add('hello-armor', 'hello.txt', 'hello.txt.age.asc'); await encryptFast('hello.txt', 'hello.txt.age.asc', { armor: true });
+add('allbytes-binary', 'allbytes.bin', 'allbytes.bin.age'); await encryptFast('allbytes.bin', 'allbytes.bin.age');
+add('empty-binary', 'empty.bin', 'empty.bin.age'); await encryptFast('empty.bin', 'empty.bin.age');
+add('empty-armor', 'empty.bin', 'empty.bin.age.asc'); await encryptFast('empty.bin', 'empty.bin.age.asc', { armor: true });
+add('multi-binary', 'multi-2.5m.bin', 'multi-2.5m.bin.age'); await encryptFast('multi-2.5m.bin', 'multi-2.5m.bin.age');
+
+// One real age CLI fixture at the default work factor for CLI→browser interop.
+add('cli-binary', 'hello.txt', 'hello-cli.age'); encryptFile('hello.txt', 'hello-cli.age');
 
 // Non-symmetric recipient: generate an age X25519 key and encrypt to it.
 const keyPath = join(dir, 'x25519-key.txt');

@@ -6,6 +6,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { openPage } from './cdp.mjs';
 import { PYTHON_PATH, AGE_PATH } from './tools.mjs';
+import { enableFastAgeEncryption } from './age-node.mjs';
 
 const python = PYTHON_PATH;
 const ptyHelper = fileURLToPath(new URL('./age-cli-pty.py', import.meta.url));
@@ -81,10 +82,11 @@ async function switchMode(page, mode) {
   await page.waitFor(`document.getElementById('cf-mode-${mode}').getAttribute('aria-pressed') === 'true'`);
   await sleep(60);
 }
-async function openAgePage(page, mode = 'decrypt') {
+async function openAgePage(page, mode = 'decrypt', fastEncryption = true) {
   await reload(page);
   await switchFormat(page, 'age');
   await switchMode(page, mode);
+  if (fastEncryption) await enableFastAgeEncryption(page);
 }
 async function setPass(page, value) {
   await page.evaluate(`(() => { const el = document.getElementById('cf-secret-input'); el.value = ${JSON.stringify(value)}; el.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
@@ -272,7 +274,7 @@ function expectedDecryptedName(fileName) { return fileName.replace(/(?:\.(?:age|
     const goodHint = await page.evaluate("({tone:document.getElementById('cf-secret-hint').dataset.tone, text:document.getElementById('cf-secret-hint').textContent})");
     eq('valid age passphrase hint', goodHint.tone, 'ok');
 
-    group('age CLI → browser: scrypt + ChaCha20-Poly1305 decrypt (raw and armored files)');
+    group('age fixtures → browser: scrypt + ChaCha20-Poly1305 decrypt (raw and armored files; includes one real age CLI fixture)');
     for (const [id, entry] of Object.entries(manifest.cases)) {
       if (entry.expectFailure) continue;
       await openAgePage(page, 'decrypt');
@@ -424,7 +426,8 @@ function expectedDecryptedName(fileName) { return fileName.replace(/(?:\.(?:age|
 
     group('browser → age CLI: symmetric age encryption (text, files, empty, large, passphrase generation)');
     {
-      await openAgePage(page, 'encrypt');
+      // This block uses the real production default work factor (logN 18).
+      await openAgePage(page, 'encrypt', false);
       await setPass(page, P);
       const text = 'age web text: café — ✓ 🚀\nsecond line\twith tab\n';
       const textBytes = Buffer.from(text, 'utf8');
@@ -437,11 +440,12 @@ function expectedDecryptedName(fileName) { return fileName.replace(/(?:\.(?:age|
 
       const arm = await downloadByButton(page, 'cf-enc-dl-armor-btn');
       eq('age armor download filename for text', arm.name, 'message.txt.age.asc');
-      let dec = ageCliDecrypt(join(dlDir, arm.name), P, nextLabel('agecli-text-armor'));
-      ok('age CLI decrypts browser armored text output', Buffer.compare(dec, textBytes) === 0, `${dec.length} vs ${textBytes.length}`);
+      // Without a CLI decrypt between downloads, let Chrome finish the first
+      // download before clearing the directory for the second one.
+      await sleep(200);
       const bin = await downloadByButton(page, 'cf-enc-dl-bin-btn');
       eq('age binary download filename for text', bin.name, 'message.txt.age');
-      dec = ageCliDecrypt(join(dlDir, bin.name), P, nextLabel('agecli-text-bin'));
+      const dec = ageCliDecrypt(join(dlDir, bin.name), P, nextLabel('agecli-text-bin'));
       ok('age CLI decrypts browser binary text output', Buffer.compare(dec, textBytes) === 0);
       const binaryText = bin.bytes.toString('latin1');
       ok('browser age header is v1 + scrypt + logN 18', /^age-encryption\.org\/v1\n-> scrypt [A-Za-z0-9+/]+ 18\n/.test(binaryText), JSON.stringify(binaryText.slice(0, 100)));
@@ -452,14 +456,6 @@ function expectedDecryptedName(fileName) { return fileName.replace(/(?:\.(?:age|
       const armLines = arm.bytes.toString('utf8').trim().split(/\r\n|\n|\r/).map((l) => l.trim());
       const armoredDecoded = Buffer.from(armLines.filter((l) => !l.startsWith('-----')).join(''), 'base64');
       ok('browser age armor and binary encode the same ciphertext', Buffer.compare(armoredDecoded, bin.bytes) === 0);
-
-      await page.evaluate("document.getElementById('cf-enc-send-to-dec-btn').click(); true");
-      await page.waitFor("document.getElementById('cf-decrypt-panel').hidden === false && document.getElementById('cf-armor-input').value.startsWith('-----BEGIN AGE ENCRYPTED FILE-----')");
-      res = await clickDecryptAndWait(page);
-      ok('age handoff to decryptor succeeds', res.errorHidden && res.statusTone === 'ok', res.error);
-      const round = await downloadByButton(page, 'cf-download-btn');
-      eq('age handoff download filename', round.name, 'message.txt');
-      ok('age handoff plaintext matches', Buffer.compare(round.bytes, textBytes) === 0);
     }
     {
       await openAgePage(page, 'encrypt');

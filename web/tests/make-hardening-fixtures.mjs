@@ -5,7 +5,7 @@ const dir = resolve('.build/web-prod/hardening');
 mkdirSync(dir, { recursive: true });
 const good = readFileSync(resolve('.build/web-prod/age-fixtures/hello.txt.age'));
 const text = good.toString('latin1');
-const modified = text.replace(/(-> scrypt [A-Za-z0-9+/]+ )18\n/, '$119\n');
+const modified = text.replace(/(-> scrypt [A-Za-z0-9+/]+ )\d+\n/, (_, prefix) => prefix + '19\n');
 if (modified === text) throw new Error('scrypt work factor not found in age fixture');
 writeFileSync(resolve(dir, 'age-logn19.age'), Buffer.from(modified, 'latin1'));
 
