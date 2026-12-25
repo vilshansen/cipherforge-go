@@ -12,7 +12,7 @@
     network connection can load. If you edit the embedded style or script block,
     the matching hash must be recomputed or the browser will refuse to run it.
   -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-fqEe4eQWzj0+kMGdU/Q02B0jAqcdMyTeo/rGhrG4p04=' 'sha256-O6BdaM16LYr+Cw6CIOqrMcplxVzoYUy5tadI/Zh2F5I=' 'sha256-6VxDq4iUdw411D9qVBlR0ElUJl7iVxBEeS987qXODSw=' 'wasm-unsafe-eval'; style-src 'sha256-bacuoY2WJ0EdsRKLU+GZ87d4Rg+gab3dJKtasl3ykC8='; img-src data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-fqEe4eQWzj0+kMGdU/Q02B0jAqcdMyTeo/rGhrG4p04=' 'sha256-O6BdaM16LYr+Cw6CIOqrMcplxVzoYUy5tadI/Zh2F5I=' 'sha256-sb9Vr3POPLJGpXA9RcSDyq6BKrEfhaKdqRGrvUjcsSI=' 'wasm-unsafe-eval'; style-src 'sha256-Oh0r5EGC9iK4QJFXCsXZzOBA7FeV122d5l8ZYZKhZgw='; img-src data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'" />
   <title>Cipherforge Studio</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%230891b2'/%3E%3Cpath d='M7 11V8a5 5 0 0 1 10 0v3' stroke='white' stroke-width='2' fill='none'/%3E%3Crect x='5' y='11' width='14' height='9' rx='2' fill='white'/%3E%3C/svg%3E" />
   <style>
@@ -193,6 +193,16 @@
       outline: 2px solid var(--cyan-400);
       outline-offset: 2px;
     }
+    .gen-format { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font: 11.5px/1.2 var(--sans); }
+    .gen-format select {
+      padding: 6px 8px;
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      background: #1e293b;
+      color: var(--text);
+      font: 600 11.5px/1.2 var(--sans);
+    }
+    .gen-format select:focus-visible { outline: 2px solid var(--cyan-400); outline-offset: 2px; }
 
     .segmented { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--panel-2); }
     .seg-btn {
@@ -451,6 +461,15 @@
         </div>
         <div class="button-row">
           <button type="button" id="cf-gen-key-btn" class="btn btn-accent btn-sm">Generate random key</button>
+          <span id="cf-gen-format-wrap" class="gen-format" hidden>
+            <label for="cf-gen-format">Format</label>
+            <select id="cf-gen-format" title="Every generated passphrase format has at least 256 bits of CSPRNG entropy.">
+              <option value="base32">Base32 groups &middot; 256-bit</option>
+              <option value="hex">Hex &middot; 256-bit</option>
+              <option value="base64url">Base64url &middot; 256-bit</option>
+              <option value="words">24-word phrase &middot; 264-bit</option>
+            </select>
+          </span>
           <button type="button" id="cf-toggle-key-vis-btn" class="btn btn-secondary btn-sm" aria-pressed="false" aria-controls="cf-secret-input" aria-label="Show secret key">Show key</button>
           <button type="button" id="cf-copy-key-btn" class="btn btn-secondary btn-sm" disabled>Copy key</button>
           <button type="button" id="cf-clear-key-btn" class="btn btn-ghost btn-sm">Clear</button>
@@ -833,6 +852,215 @@ var age=(()=>{var So=Object.defineProperty;var ra=Object.getOwnPropertyDescripto
     const hasOpenPgp = !!(globalThis.openpgp && typeof globalThis.openpgp.encrypt === 'function' && typeof globalThis.openpgp.decrypt === 'function');
     const hasAge = !!(globalThis.age && typeof globalThis.age.Encrypter === 'function' && typeof globalThis.age.Decrypter === 'function' && globalThis.age.armor && typeof globalThis.age.armor.encode === 'function' && typeof globalThis.age.armor.decode === 'function');
 
+    // BIP39 English wordlist (MIT), used only to sample 24-word passphrases.
+    // See web/third-party/bip39/NOTICE.md; verify.mjs checks this stays in sync.
+    const BIP39_ENGLISH_WORDS = Object.freeze([
+      'abandon', 'ability', 'able', 'about', 'above', 'absent', 'absorb', 'abstract', 'absurd', 'abuse',
+      'access', 'accident', 'account', 'accuse', 'achieve', 'acid', 'acoustic', 'acquire', 'across', 'act',
+      'action', 'actor', 'actress', 'actual', 'adapt', 'add', 'addict', 'address', 'adjust', 'admit',
+      'adult', 'advance', 'advice', 'aerobic', 'affair', 'afford', 'afraid', 'again', 'age', 'agent',
+      'agree', 'ahead', 'aim', 'air', 'airport', 'aisle', 'alarm', 'album', 'alcohol', 'alert',
+      'alien', 'all', 'alley', 'allow', 'almost', 'alone', 'alpha', 'already', 'also', 'alter',
+      'always', 'amateur', 'amazing', 'among', 'amount', 'amused', 'analyst', 'anchor', 'ancient', 'anger',
+      'angle', 'angry', 'animal', 'ankle', 'announce', 'annual', 'another', 'answer', 'antenna', 'antique',
+      'anxiety', 'any', 'apart', 'apology', 'appear', 'apple', 'approve', 'april', 'arch', 'arctic',
+      'area', 'arena', 'argue', 'arm', 'armed', 'armor', 'army', 'around', 'arrange', 'arrest',
+      'arrive', 'arrow', 'art', 'artefact', 'artist', 'artwork', 'ask', 'aspect', 'assault', 'asset',
+      'assist', 'assume', 'asthma', 'athlete', 'atom', 'attack', 'attend', 'attitude', 'attract', 'auction',
+      'audit', 'august', 'aunt', 'author', 'auto', 'autumn', 'average', 'avocado', 'avoid', 'awake',
+      'aware', 'away', 'awesome', 'awful', 'awkward', 'axis', 'baby', 'bachelor', 'bacon', 'badge',
+      'bag', 'balance', 'balcony', 'ball', 'bamboo', 'banana', 'banner', 'bar', 'barely', 'bargain',
+      'barrel', 'base', 'basic', 'basket', 'battle', 'beach', 'bean', 'beauty', 'because', 'become',
+      'beef', 'before', 'begin', 'behave', 'behind', 'believe', 'below', 'belt', 'bench', 'benefit',
+      'best', 'betray', 'better', 'between', 'beyond', 'bicycle', 'bid', 'bike', 'bind', 'biology',
+      'bird', 'birth', 'bitter', 'black', 'blade', 'blame', 'blanket', 'blast', 'bleak', 'bless',
+      'blind', 'blood', 'blossom', 'blouse', 'blue', 'blur', 'blush', 'board', 'boat', 'body',
+      'boil', 'bomb', 'bone', 'bonus', 'book', 'boost', 'border', 'boring', 'borrow', 'boss',
+      'bottom', 'bounce', 'box', 'boy', 'bracket', 'brain', 'brand', 'brass', 'brave', 'bread',
+      'breeze', 'brick', 'bridge', 'brief', 'bright', 'bring', 'brisk', 'broccoli', 'broken', 'bronze',
+      'broom', 'brother', 'brown', 'brush', 'bubble', 'buddy', 'budget', 'buffalo', 'build', 'bulb',
+      'bulk', 'bullet', 'bundle', 'bunker', 'burden', 'burger', 'burst', 'bus', 'business', 'busy',
+      'butter', 'buyer', 'buzz', 'cabbage', 'cabin', 'cable', 'cactus', 'cage', 'cake', 'call',
+      'calm', 'camera', 'camp', 'can', 'canal', 'cancel', 'candy', 'cannon', 'canoe', 'canvas',
+      'canyon', 'capable', 'capital', 'captain', 'car', 'carbon', 'card', 'cargo', 'carpet', 'carry',
+      'cart', 'case', 'cash', 'casino', 'castle', 'casual', 'cat', 'catalog', 'catch', 'category',
+      'cattle', 'caught', 'cause', 'caution', 'cave', 'ceiling', 'celery', 'cement', 'census', 'century',
+      'cereal', 'certain', 'chair', 'chalk', 'champion', 'change', 'chaos', 'chapter', 'charge', 'chase',
+      'chat', 'cheap', 'check', 'cheese', 'chef', 'cherry', 'chest', 'chicken', 'chief', 'child',
+      'chimney', 'choice', 'choose', 'chronic', 'chuckle', 'chunk', 'churn', 'cigar', 'cinnamon', 'circle',
+      'citizen', 'city', 'civil', 'claim', 'clap', 'clarify', 'claw', 'clay', 'clean', 'clerk',
+      'clever', 'click', 'client', 'cliff', 'climb', 'clinic', 'clip', 'clock', 'clog', 'close',
+      'cloth', 'cloud', 'clown', 'club', 'clump', 'cluster', 'clutch', 'coach', 'coast', 'coconut',
+      'code', 'coffee', 'coil', 'coin', 'collect', 'color', 'column', 'combine', 'come', 'comfort',
+      'comic', 'common', 'company', 'concert', 'conduct', 'confirm', 'congress', 'connect', 'consider', 'control',
+      'convince', 'cook', 'cool', 'copper', 'copy', 'coral', 'core', 'corn', 'correct', 'cost',
+      'cotton', 'couch', 'country', 'couple', 'course', 'cousin', 'cover', 'coyote', 'crack', 'cradle',
+      'craft', 'cram', 'crane', 'crash', 'crater', 'crawl', 'crazy', 'cream', 'credit', 'creek',
+      'crew', 'cricket', 'crime', 'crisp', 'critic', 'crop', 'cross', 'crouch', 'crowd', 'crucial',
+      'cruel', 'cruise', 'crumble', 'crunch', 'crush', 'cry', 'crystal', 'cube', 'culture', 'cup',
+      'cupboard', 'curious', 'current', 'curtain', 'curve', 'cushion', 'custom', 'cute', 'cycle', 'dad',
+      'damage', 'damp', 'dance', 'danger', 'daring', 'dash', 'daughter', 'dawn', 'day', 'deal',
+      'debate', 'debris', 'decade', 'december', 'decide', 'decline', 'decorate', 'decrease', 'deer', 'defense',
+      'define', 'defy', 'degree', 'delay', 'deliver', 'demand', 'demise', 'denial', 'dentist', 'deny',
+      'depart', 'depend', 'deposit', 'depth', 'deputy', 'derive', 'describe', 'desert', 'design', 'desk',
+      'despair', 'destroy', 'detail', 'detect', 'develop', 'device', 'devote', 'diagram', 'dial', 'diamond',
+      'diary', 'dice', 'diesel', 'diet', 'differ', 'digital', 'dignity', 'dilemma', 'dinner', 'dinosaur',
+      'direct', 'dirt', 'disagree', 'discover', 'disease', 'dish', 'dismiss', 'disorder', 'display', 'distance',
+      'divert', 'divide', 'divorce', 'dizzy', 'doctor', 'document', 'dog', 'doll', 'dolphin', 'domain',
+      'donate', 'donkey', 'donor', 'door', 'dose', 'double', 'dove', 'draft', 'dragon', 'drama',
+      'drastic', 'draw', 'dream', 'dress', 'drift', 'drill', 'drink', 'drip', 'drive', 'drop',
+      'drum', 'dry', 'duck', 'dumb', 'dune', 'during', 'dust', 'dutch', 'duty', 'dwarf',
+      'dynamic', 'eager', 'eagle', 'early', 'earn', 'earth', 'easily', 'east', 'easy', 'echo',
+      'ecology', 'economy', 'edge', 'edit', 'educate', 'effort', 'egg', 'eight', 'either', 'elbow',
+      'elder', 'electric', 'elegant', 'element', 'elephant', 'elevator', 'elite', 'else', 'embark', 'embody',
+      'embrace', 'emerge', 'emotion', 'employ', 'empower', 'empty', 'enable', 'enact', 'end', 'endless',
+      'endorse', 'enemy', 'energy', 'enforce', 'engage', 'engine', 'enhance', 'enjoy', 'enlist', 'enough',
+      'enrich', 'enroll', 'ensure', 'enter', 'entire', 'entry', 'envelope', 'episode', 'equal', 'equip',
+      'era', 'erase', 'erode', 'erosion', 'error', 'erupt', 'escape', 'essay', 'essence', 'estate',
+      'eternal', 'ethics', 'evidence', 'evil', 'evoke', 'evolve', 'exact', 'example', 'excess', 'exchange',
+      'excite', 'exclude', 'excuse', 'execute', 'exercise', 'exhaust', 'exhibit', 'exile', 'exist', 'exit',
+      'exotic', 'expand', 'expect', 'expire', 'explain', 'expose', 'express', 'extend', 'extra', 'eye',
+      'eyebrow', 'fabric', 'face', 'faculty', 'fade', 'faint', 'faith', 'fall', 'false', 'fame',
+      'family', 'famous', 'fan', 'fancy', 'fantasy', 'farm', 'fashion', 'fat', 'fatal', 'father',
+      'fatigue', 'fault', 'favorite', 'feature', 'february', 'federal', 'fee', 'feed', 'feel', 'female',
+      'fence', 'festival', 'fetch', 'fever', 'few', 'fiber', 'fiction', 'field', 'figure', 'file',
+      'film', 'filter', 'final', 'find', 'fine', 'finger', 'finish', 'fire', 'firm', 'first',
+      'fiscal', 'fish', 'fit', 'fitness', 'fix', 'flag', 'flame', 'flash', 'flat', 'flavor',
+      'flee', 'flight', 'flip', 'float', 'flock', 'floor', 'flower', 'fluid', 'flush', 'fly',
+      'foam', 'focus', 'fog', 'foil', 'fold', 'follow', 'food', 'foot', 'force', 'forest',
+      'forget', 'fork', 'fortune', 'forum', 'forward', 'fossil', 'foster', 'found', 'fox', 'fragile',
+      'frame', 'frequent', 'fresh', 'friend', 'fringe', 'frog', 'front', 'frost', 'frown', 'frozen',
+      'fruit', 'fuel', 'fun', 'funny', 'furnace', 'fury', 'future', 'gadget', 'gain', 'galaxy',
+      'gallery', 'game', 'gap', 'garage', 'garbage', 'garden', 'garlic', 'garment', 'gas', 'gasp',
+      'gate', 'gather', 'gauge', 'gaze', 'general', 'genius', 'genre', 'gentle', 'genuine', 'gesture',
+      'ghost', 'giant', 'gift', 'giggle', 'ginger', 'giraffe', 'girl', 'give', 'glad', 'glance',
+      'glare', 'glass', 'glide', 'glimpse', 'globe', 'gloom', 'glory', 'glove', 'glow', 'glue',
+      'goat', 'goddess', 'gold', 'good', 'goose', 'gorilla', 'gospel', 'gossip', 'govern', 'gown',
+      'grab', 'grace', 'grain', 'grant', 'grape', 'grass', 'gravity', 'great', 'green', 'grid',
+      'grief', 'grit', 'grocery', 'group', 'grow', 'grunt', 'guard', 'guess', 'guide', 'guilt',
+      'guitar', 'gun', 'gym', 'habit', 'hair', 'half', 'hammer', 'hamster', 'hand', 'happy',
+      'harbor', 'hard', 'harsh', 'harvest', 'hat', 'have', 'hawk', 'hazard', 'head', 'health',
+      'heart', 'heavy', 'hedgehog', 'height', 'hello', 'helmet', 'help', 'hen', 'hero', 'hidden',
+      'high', 'hill', 'hint', 'hip', 'hire', 'history', 'hobby', 'hockey', 'hold', 'hole',
+      'holiday', 'hollow', 'home', 'honey', 'hood', 'hope', 'horn', 'horror', 'horse', 'hospital',
+      'host', 'hotel', 'hour', 'hover', 'hub', 'huge', 'human', 'humble', 'humor', 'hundred',
+      'hungry', 'hunt', 'hurdle', 'hurry', 'hurt', 'husband', 'hybrid', 'ice', 'icon', 'idea',
+      'identify', 'idle', 'ignore', 'ill', 'illegal', 'illness', 'image', 'imitate', 'immense', 'immune',
+      'impact', 'impose', 'improve', 'impulse', 'inch', 'include', 'income', 'increase', 'index', 'indicate',
+      'indoor', 'industry', 'infant', 'inflict', 'inform', 'inhale', 'inherit', 'initial', 'inject', 'injury',
+      'inmate', 'inner', 'innocent', 'input', 'inquiry', 'insane', 'insect', 'inside', 'inspire', 'install',
+      'intact', 'interest', 'into', 'invest', 'invite', 'involve', 'iron', 'island', 'isolate', 'issue',
+      'item', 'ivory', 'jacket', 'jaguar', 'jar', 'jazz', 'jealous', 'jeans', 'jelly', 'jewel',
+      'job', 'join', 'joke', 'journey', 'joy', 'judge', 'juice', 'jump', 'jungle', 'junior',
+      'junk', 'just', 'kangaroo', 'keen', 'keep', 'ketchup', 'key', 'kick', 'kid', 'kidney',
+      'kind', 'kingdom', 'kiss', 'kit', 'kitchen', 'kite', 'kitten', 'kiwi', 'knee', 'knife',
+      'knock', 'know', 'lab', 'label', 'labor', 'ladder', 'lady', 'lake', 'lamp', 'language',
+      'laptop', 'large', 'later', 'latin', 'laugh', 'laundry', 'lava', 'law', 'lawn', 'lawsuit',
+      'layer', 'lazy', 'leader', 'leaf', 'learn', 'leave', 'lecture', 'left', 'leg', 'legal',
+      'legend', 'leisure', 'lemon', 'lend', 'length', 'lens', 'leopard', 'lesson', 'letter', 'level',
+      'liar', 'liberty', 'library', 'license', 'life', 'lift', 'light', 'like', 'limb', 'limit',
+      'link', 'lion', 'liquid', 'list', 'little', 'live', 'lizard', 'load', 'loan', 'lobster',
+      'local', 'lock', 'logic', 'lonely', 'long', 'loop', 'lottery', 'loud', 'lounge', 'love',
+      'loyal', 'lucky', 'luggage', 'lumber', 'lunar', 'lunch', 'luxury', 'lyrics', 'machine', 'mad',
+      'magic', 'magnet', 'maid', 'mail', 'main', 'major', 'make', 'mammal', 'man', 'manage',
+      'mandate', 'mango', 'mansion', 'manual', 'maple', 'marble', 'march', 'margin', 'marine', 'market',
+      'marriage', 'mask', 'mass', 'master', 'match', 'material', 'math', 'matrix', 'matter', 'maximum',
+      'maze', 'meadow', 'mean', 'measure', 'meat', 'mechanic', 'medal', 'media', 'melody', 'melt',
+      'member', 'memory', 'mention', 'menu', 'mercy', 'merge', 'merit', 'merry', 'mesh', 'message',
+      'metal', 'method', 'middle', 'midnight', 'milk', 'million', 'mimic', 'mind', 'minimum', 'minor',
+      'minute', 'miracle', 'mirror', 'misery', 'miss', 'mistake', 'mix', 'mixed', 'mixture', 'mobile',
+      'model', 'modify', 'mom', 'moment', 'monitor', 'monkey', 'monster', 'month', 'moon', 'moral',
+      'more', 'morning', 'mosquito', 'mother', 'motion', 'motor', 'mountain', 'mouse', 'move', 'movie',
+      'much', 'muffin', 'mule', 'multiply', 'muscle', 'museum', 'mushroom', 'music', 'must', 'mutual',
+      'myself', 'mystery', 'myth', 'naive', 'name', 'napkin', 'narrow', 'nasty', 'nation', 'nature',
+      'near', 'neck', 'need', 'negative', 'neglect', 'neither', 'nephew', 'nerve', 'nest', 'net',
+      'network', 'neutral', 'never', 'news', 'next', 'nice', 'night', 'noble', 'noise', 'nominee',
+      'noodle', 'normal', 'north', 'nose', 'notable', 'note', 'nothing', 'notice', 'novel', 'now',
+      'nuclear', 'number', 'nurse', 'nut', 'oak', 'obey', 'object', 'oblige', 'obscure', 'observe',
+      'obtain', 'obvious', 'occur', 'ocean', 'october', 'odor', 'off', 'offer', 'office', 'often',
+      'oil', 'okay', 'old', 'olive', 'olympic', 'omit', 'once', 'one', 'onion', 'online',
+      'only', 'open', 'opera', 'opinion', 'oppose', 'option', 'orange', 'orbit', 'orchard', 'order',
+      'ordinary', 'organ', 'orient', 'original', 'orphan', 'ostrich', 'other', 'outdoor', 'outer', 'output',
+      'outside', 'oval', 'oven', 'over', 'own', 'owner', 'oxygen', 'oyster', 'ozone', 'pact',
+      'paddle', 'page', 'pair', 'palace', 'palm', 'panda', 'panel', 'panic', 'panther', 'paper',
+      'parade', 'parent', 'park', 'parrot', 'party', 'pass', 'patch', 'path', 'patient', 'patrol',
+      'pattern', 'pause', 'pave', 'payment', 'peace', 'peanut', 'pear', 'peasant', 'pelican', 'pen',
+      'penalty', 'pencil', 'people', 'pepper', 'perfect', 'permit', 'person', 'pet', 'phone', 'photo',
+      'phrase', 'physical', 'piano', 'picnic', 'picture', 'piece', 'pig', 'pigeon', 'pill', 'pilot',
+      'pink', 'pioneer', 'pipe', 'pistol', 'pitch', 'pizza', 'place', 'planet', 'plastic', 'plate',
+      'play', 'please', 'pledge', 'pluck', 'plug', 'plunge', 'poem', 'poet', 'point', 'polar',
+      'pole', 'police', 'pond', 'pony', 'pool', 'popular', 'portion', 'position', 'possible', 'post',
+      'potato', 'pottery', 'poverty', 'powder', 'power', 'practice', 'praise', 'predict', 'prefer', 'prepare',
+      'present', 'pretty', 'prevent', 'price', 'pride', 'primary', 'print', 'priority', 'prison', 'private',
+      'prize', 'problem', 'process', 'produce', 'profit', 'program', 'project', 'promote', 'proof', 'property',
+      'prosper', 'protect', 'proud', 'provide', 'public', 'pudding', 'pull', 'pulp', 'pulse', 'pumpkin',
+      'punch', 'pupil', 'puppy', 'purchase', 'purity', 'purpose', 'purse', 'push', 'put', 'puzzle',
+      'pyramid', 'quality', 'quantum', 'quarter', 'question', 'quick', 'quit', 'quiz', 'quote', 'rabbit',
+      'raccoon', 'race', 'rack', 'radar', 'radio', 'rail', 'rain', 'raise', 'rally', 'ramp',
+      'ranch', 'random', 'range', 'rapid', 'rare', 'rate', 'rather', 'raven', 'raw', 'razor',
+      'ready', 'real', 'reason', 'rebel', 'rebuild', 'recall', 'receive', 'recipe', 'record', 'recycle',
+      'reduce', 'reflect', 'reform', 'refuse', 'region', 'regret', 'regular', 'reject', 'relax', 'release',
+      'relief', 'rely', 'remain', 'remember', 'remind', 'remove', 'render', 'renew', 'rent', 'reopen',
+      'repair', 'repeat', 'replace', 'report', 'require', 'rescue', 'resemble', 'resist', 'resource', 'response',
+      'result', 'retire', 'retreat', 'return', 'reunion', 'reveal', 'review', 'reward', 'rhythm', 'rib',
+      'ribbon', 'rice', 'rich', 'ride', 'ridge', 'rifle', 'right', 'rigid', 'ring', 'riot',
+      'ripple', 'risk', 'ritual', 'rival', 'river', 'road', 'roast', 'robot', 'robust', 'rocket',
+      'romance', 'roof', 'rookie', 'room', 'rose', 'rotate', 'rough', 'round', 'route', 'royal',
+      'rubber', 'rude', 'rug', 'rule', 'run', 'runway', 'rural', 'sad', 'saddle', 'sadness',
+      'safe', 'sail', 'salad', 'salmon', 'salon', 'salt', 'salute', 'same', 'sample', 'sand',
+      'satisfy', 'satoshi', 'sauce', 'sausage', 'save', 'say', 'scale', 'scan', 'scare', 'scatter',
+      'scene', 'scheme', 'school', 'science', 'scissors', 'scorpion', 'scout', 'scrap', 'screen', 'script',
+      'scrub', 'sea', 'search', 'season', 'seat', 'second', 'secret', 'section', 'security', 'seed',
+      'seek', 'segment', 'select', 'sell', 'seminar', 'senior', 'sense', 'sentence', 'series', 'service',
+      'session', 'settle', 'setup', 'seven', 'shadow', 'shaft', 'shallow', 'share', 'shed', 'shell',
+      'sheriff', 'shield', 'shift', 'shine', 'ship', 'shiver', 'shock', 'shoe', 'shoot', 'shop',
+      'short', 'shoulder', 'shove', 'shrimp', 'shrug', 'shuffle', 'shy', 'sibling', 'sick', 'side',
+      'siege', 'sight', 'sign', 'silent', 'silk', 'silly', 'silver', 'similar', 'simple', 'since',
+      'sing', 'siren', 'sister', 'situate', 'six', 'size', 'skate', 'sketch', 'ski', 'skill',
+      'skin', 'skirt', 'skull', 'slab', 'slam', 'sleep', 'slender', 'slice', 'slide', 'slight',
+      'slim', 'slogan', 'slot', 'slow', 'slush', 'small', 'smart', 'smile', 'smoke', 'smooth',
+      'snack', 'snake', 'snap', 'sniff', 'snow', 'soap', 'soccer', 'social', 'sock', 'soda',
+      'soft', 'solar', 'soldier', 'solid', 'solution', 'solve', 'someone', 'song', 'soon', 'sorry',
+      'sort', 'soul', 'sound', 'soup', 'source', 'south', 'space', 'spare', 'spatial', 'spawn',
+      'speak', 'special', 'speed', 'spell', 'spend', 'sphere', 'spice', 'spider', 'spike', 'spin',
+      'spirit', 'split', 'spoil', 'sponsor', 'spoon', 'sport', 'spot', 'spray', 'spread', 'spring',
+      'spy', 'square', 'squeeze', 'squirrel', 'stable', 'stadium', 'staff', 'stage', 'stairs', 'stamp',
+      'stand', 'start', 'state', 'stay', 'steak', 'steel', 'stem', 'step', 'stereo', 'stick',
+      'still', 'sting', 'stock', 'stomach', 'stone', 'stool', 'story', 'stove', 'strategy', 'street',
+      'strike', 'strong', 'struggle', 'student', 'stuff', 'stumble', 'style', 'subject', 'submit', 'subway',
+      'success', 'such', 'sudden', 'suffer', 'sugar', 'suggest', 'suit', 'summer', 'sun', 'sunny',
+      'sunset', 'super', 'supply', 'supreme', 'sure', 'surface', 'surge', 'surprise', 'surround', 'survey',
+      'suspect', 'sustain', 'swallow', 'swamp', 'swap', 'swarm', 'swear', 'sweet', 'swift', 'swim',
+      'swing', 'switch', 'sword', 'symbol', 'symptom', 'syrup', 'system', 'table', 'tackle', 'tag',
+      'tail', 'talent', 'talk', 'tank', 'tape', 'target', 'task', 'taste', 'tattoo', 'taxi',
+      'teach', 'team', 'tell', 'ten', 'tenant', 'tennis', 'tent', 'term', 'test', 'text',
+      'thank', 'that', 'theme', 'then', 'theory', 'there', 'they', 'thing', 'this', 'thought',
+      'three', 'thrive', 'throw', 'thumb', 'thunder', 'ticket', 'tide', 'tiger', 'tilt', 'timber',
+      'time', 'tiny', 'tip', 'tired', 'tissue', 'title', 'toast', 'tobacco', 'today', 'toddler',
+      'toe', 'together', 'toilet', 'token', 'tomato', 'tomorrow', 'tone', 'tongue', 'tonight', 'tool',
+      'tooth', 'top', 'topic', 'topple', 'torch', 'tornado', 'tortoise', 'toss', 'total', 'tourist',
+      'toward', 'tower', 'town', 'toy', 'track', 'trade', 'traffic', 'tragic', 'train', 'transfer',
+      'trap', 'trash', 'travel', 'tray', 'treat', 'tree', 'trend', 'trial', 'tribe', 'trick',
+      'trigger', 'trim', 'trip', 'trophy', 'trouble', 'truck', 'true', 'truly', 'trumpet', 'trust',
+      'truth', 'try', 'tube', 'tuition', 'tumble', 'tuna', 'tunnel', 'turkey', 'turn', 'turtle',
+      'twelve', 'twenty', 'twice', 'twin', 'twist', 'two', 'type', 'typical', 'ugly', 'umbrella',
+      'unable', 'unaware', 'uncle', 'uncover', 'under', 'undo', 'unfair', 'unfold', 'unhappy', 'uniform',
+      'unique', 'unit', 'universe', 'unknown', 'unlock', 'until', 'unusual', 'unveil', 'update', 'upgrade',
+      'uphold', 'upon', 'upper', 'upset', 'urban', 'urge', 'usage', 'use', 'used', 'useful',
+      'useless', 'usual', 'utility', 'vacant', 'vacuum', 'vague', 'valid', 'valley', 'valve', 'van',
+      'vanish', 'vapor', 'various', 'vast', 'vault', 'vehicle', 'velvet', 'vendor', 'venture', 'venue',
+      'verb', 'verify', 'version', 'very', 'vessel', 'veteran', 'viable', 'vibrant', 'vicious', 'victory',
+      'video', 'view', 'village', 'vintage', 'violin', 'virtual', 'virus', 'visa', 'visit', 'visual',
+      'vital', 'vivid', 'vocal', 'voice', 'void', 'volcano', 'volume', 'vote', 'voyage', 'wage',
+      'wagon', 'wait', 'walk', 'wall', 'walnut', 'want', 'warfare', 'warm', 'warrior', 'wash',
+      'wasp', 'waste', 'water', 'wave', 'way', 'wealth', 'weapon', 'wear', 'weasel', 'weather',
+      'web', 'wedding', 'weekend', 'weird', 'welcome', 'west', 'wet', 'whale', 'what', 'wheat',
+      'wheel', 'when', 'where', 'whip', 'whisper', 'wide', 'width', 'wife', 'wild', 'will',
+      'win', 'window', 'wine', 'wing', 'wink', 'winner', 'winter', 'wire', 'wisdom', 'wise',
+      'wish', 'witness', 'wolf', 'woman', 'wonder', 'wood', 'wool', 'word', 'work', 'world',
+      'worry', 'worth', 'wrap', 'wreck', 'wrestle', 'wrist', 'write', 'wrong', 'yard', 'year',
+      'yellow', 'you', 'young', 'youth', 'zebra', 'zero', 'zone', 'zoo',
+    ]);
     class StaleOperation extends Error {}
     class FormatError extends Error {}
 
@@ -840,6 +1068,7 @@ var age=(()=>{var So=Object.defineProperty;var ra=Object.getOwnPropertyDescripto
       epoch: 0, // bumped by every operation and every input change; stale work is discarded
       busy: false,
       format: 'cipherforge', // 'cipherforge' | 'openpgp' | 'age'
+      generatedPassphrase: null, // { value, bits, label } while an untouched generated passphrase is present
       decrypt: {
         loadedBinary: null,
         loadedFileName: 'decrypted_output.bin',
@@ -914,6 +1143,49 @@ var age=(()=>{var So=Object.defineProperty;var ra=Object.getOwnPropertyDescripto
       for (const arr of arrays) {
         if (arr && typeof arr.fill === 'function' && typeof arr.length === 'number') arr.fill(0);
       }
+    }
+
+    // Every generated passphrase format is fixed at >=256 bits of CSPRNG
+    // entropy. The UI never exposes a length/entropy reduction option.
+    const PASSPHRASE_GENERATOR_FORMATS = Object.freeze({
+      base32: Object.freeze({ bits: 256, label: 'Base32 groups' }),
+      hex: Object.freeze({ bits: 256, label: 'hexadecimal' }),
+      base64url: Object.freeze({ bits: 256, label: 'Base64url' }),
+      words: Object.freeze({ bits: 264, label: '24-word phrase' }),
+    });
+    const WORD_PHRASE_WORD_COUNT = 24;
+
+    function base64UrlEncode(bytes) {
+      return bytesToBase64(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+    }
+
+    function generatePassphraseForFormat(format) {
+      if (format === 'base32') {
+        const bytes = randomBytes(32);
+        try { return encodeBase32(bytes).replace(/(.{4})(?=.)/g, '$1-'); } finally { zeroize(bytes); }
+      }
+      if (format === 'hex') {
+        const bytes = randomBytes(32);
+        try { return bytesToHex(bytes); } finally { zeroize(bytes); }
+      }
+      if (format === 'base64url') {
+        const bytes = randomBytes(32);
+        try { return base64UrlEncode(bytes); } finally { zeroize(bytes); }
+      }
+      if (format === 'words') {
+        // Two random bytes per word; the low 11 bits are uniform because
+        // 2^16 is an exact multiple of 2048 (the BIP39 list size).
+        const bytes = randomBytes(WORD_PHRASE_WORD_COUNT * 2);
+        try {
+          const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+          const words = [];
+          for (let i = 0; i < WORD_PHRASE_WORD_COUNT; i++) {
+            words.push(BIP39_ENGLISH_WORDS[view.getUint16(i * 2, true) & 0x7ff]);
+          }
+          return words.join(' ');
+        } finally { zeroize(bytes); }
+      }
+      throw new Error('Unknown passphrase generator format.');
     }
 
     function constantTimeEqual(a, b) {
@@ -1121,6 +1393,14 @@ var age=(()=>{var So=Object.defineProperty;var ra=Object.getOwnPropertyDescripto
         }
         const utf8Bytes = textEncoder.encode(raw).length;
         const lenText = raw.length + (raw.length === 1 ? ' character' : ' characters') + ' \u00b7 ' + utf8Bytes + ' UTF-8 bytes';
+        const generated = state.generatedPassphrase;
+        if (generated && generated.value === raw) {
+          hint.textContent = 'Generated ' + generated.label + ' \u00b7 ' + generated.bits + ' bits of CSPRNG entropy.';
+          hint.dataset.tone = 'ok';
+          lenEl.textContent = lenText;
+          lenEl.dataset.tone = 'ok';
+          return;
+        }
         if (raw.length < 12) {
           hint.textContent = 'Passphrase is short \u2014 a generated one is stronger.';
           hint.dataset.tone = 'warn';
@@ -2749,12 +3029,13 @@ var age=(()=>{var So=Object.defineProperty;var ra=Object.getOwnPropertyDescripto
         ? 'scrypt + ChaCha20-Poly1305'
         : (isPgp ? 'password-based symmetric encryption' : 'exactly 32 bytes / 256 bits');
       $('cf-key-desc').textContent = isAge
-        ? 'age symmetric encryption uses scrypt and ChaCha20-Poly1305 with a passphrase. The passphrase is used exactly as typed (case and spaces count) and is never transmitted.'
+        ? 'age symmetric encryption uses scrypt and ChaCha20-Poly1305 with a passphrase. Generated passphrases have at least 256 bits of CSPRNG entropy. The passphrase is used exactly as typed (case and spaces count) and is never transmitted.'
         : (isPgp
-          ? 'OpenPGP symmetric (password-based) encryption with AES-256. The passphrase is used exactly as typed (case and spaces count) and is never transmitted.'
+          ? 'OpenPGP symmetric (password-based) encryption with AES-256. Generated passphrases have at least 256 bits of CSPRNG entropy. The passphrase is used exactly as typed (case and spaces count) and is never transmitted.'
           : 'Generated keys are random 256-bit values \u2014 never use a passphrase. The key is used only in this tab and is never transmitted.');
       $('cf-secret-label').textContent = isAge ? 'age passphrase' : (isPgp ? 'OpenPGP passphrase' : 'Secret key');
       $('cf-gen-key-btn').textContent = isCipherforge ? 'Generate random key' : 'Generate random passphrase';
+      $('cf-gen-format-wrap').hidden = isCipherforge;
       $('cf-copy-key-btn').textContent = isCipherforge ? 'Copy key' : 'Copy passphrase';
       const visible = $('cf-secret-input').type !== 'password';
       const noun = isCipherforge ? 'key' : 'passphrase';
@@ -2869,6 +3150,7 @@ var age=(()=>{var So=Object.defineProperty;var ra=Object.getOwnPropertyDescripto
         $('cf-armor-input').hidden = false;
         $('cf-armor-input').value = armored;
         $('cf-secret-input').value = passphrase;
+        state.generatedPassphrase = null;
         updateCfSecretHint();
         ensureCurrent(epoch);
       } catch (e) {
@@ -2928,6 +3210,7 @@ var age=(()=>{var So=Object.defineProperty;var ra=Object.getOwnPropertyDescripto
         $('cf-armor-input').hidden = false;
         $('cf-armor-input').value = armored;
         $('cf-secret-input').value = passphrase;
+        state.generatedPassphrase = null;
         updateCfSecretHint();
         ensureCurrent(epoch);
       } catch (e) {
@@ -2951,22 +3234,34 @@ var age=(()=>{var So=Object.defineProperty;var ra=Object.getOwnPropertyDescripto
       // --- Secret key ---
       const secretInput = $('cf-secret-input');
       secretInput.addEventListener('input', () => {
+        state.generatedPassphrase = null;
         invalidateAllResults();
         updateCfSecretHint();
       });
 
       $('cf-gen-key-btn').addEventListener('click', () => {
         try {
-          const secret = randomBytes(32);
-          secretInput.value = encodeBase32(secret).replace(/(.{4})(?=.)/g, '$1-');
-          zeroize(secret);
+          if (state.format === 'cipherforge') {
+            const secret = randomBytes(32);
+            try { secretInput.value = encodeBase32(secret).replace(/(.{4})(?=.)/g, '$1-'); } finally { zeroize(secret); }
+            state.generatedPassphrase = null;
+            invalidateAllResults();
+            updateCfSecretHint();
+            showToast('Generated a 256-bit random key \u2014 save it somewhere safe.');
+            return;
+          }
+          const selected = $('cf-gen-format').value;
+          const format = Object.prototype.hasOwnProperty.call(PASSPHRASE_GENERATOR_FORMATS, selected) ? selected : 'base32';
+          const meta = PASSPHRASE_GENERATOR_FORMATS[format];
+          const phrase = generatePassphraseForFormat(format);
+          secretInput.value = phrase;
+          state.generatedPassphrase = { value: phrase, bits: meta.bits, label: meta.label };
           invalidateAllResults();
           updateCfSecretHint();
-          showToast(state.format === 'openpgp'
-            ? 'Generated a 256-bit random passphrase \u2014 save it exactly as shown.'
-            : 'Generated a 256-bit random key \u2014 save it somewhere safe.');
+          showToast('Generated ' + meta.label + ' passphrase \u00b7 ' + meta.bits + ' bits of CSPRNG entropy. Save it exactly as shown.');
         } catch (e) {
-          showToast('Could not generate a key: ' + e.message);
+          state.generatedPassphrase = null;
+          showToast('Could not generate a secret: ' + e.message);
         }
       });
 
@@ -2974,25 +3269,26 @@ var age=(()=>{var So=Object.defineProperty;var ra=Object.getOwnPropertyDescripto
         const isPassword = secretInput.type === 'password';
         secretInput.type = isPassword ? 'text' : 'password';
         const btn = e.currentTarget;
-        const noun = state.format === 'openpgp' ? 'passphrase' : 'key';
+        const noun = state.format === 'cipherforge' ? 'key' : 'passphrase';
         btn.textContent = (isPassword ? 'Hide ' : 'Show ') + noun;
         btn.setAttribute('aria-pressed', String(isPassword));
         btn.setAttribute('aria-label', (isPassword ? 'Hide secret ' : 'Show secret ') + noun);
       });
 
       $('cf-copy-key-btn').addEventListener('click', () => {
-        if (state.format === 'openpgp') {
-          copyText(secretInput.value, 'OpenPGP passphrase copied to clipboard.');
-        } else {
+        if (state.format === 'cipherforge') {
           copyText(secretInput.value.trim(), 'Secret key copied to clipboard.');
+        } else {
+          copyText(secretInput.value, (state.format === 'age' ? 'age' : 'OpenPGP') + ' passphrase copied to clipboard.');
         }
       });
 
       $('cf-clear-key-btn').addEventListener('click', () => {
         secretInput.value = '';
+        state.generatedPassphrase = null;
         invalidateAllResults();
         updateCfSecretHint();
-        showToast(state.format === 'openpgp' ? 'OpenPGP passphrase cleared.' : 'Secret key cleared.');
+        showToast(state.format === 'cipherforge' ? 'Secret key cleared.' : ((state.format === 'age' ? 'age' : 'OpenPGP') + ' passphrase cleared.'));
         secretInput.focus();
       });
 
@@ -3150,6 +3446,7 @@ var age=(()=>{var So=Object.defineProperty;var ra=Object.getOwnPropertyDescripto
           $('cf-armor-input').hidden = false;
           $('cf-armor-input').value = armored;
           $('cf-secret-input').value = secretText.replace(/(.{4})(?=.)/g, '$1-');
+          state.generatedPassphrase = null;
           updateCfSecretHint();
           ensureCurrent(epoch);
         } catch (e) {

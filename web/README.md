@@ -10,7 +10,7 @@ Open it directly in a modern browser, or serve it over HTTPS/localhost. There
 is no build step, no package manager, and no network dependency: the
 stylesheets, scripts, and icon are all embedded in the one HTML file. **All
 JavaScript is inline** — the app plus the vendored OpenPGP.js and
-age-encryption libraries. There are no external script tags, ES-module
+age-encryption libraries and the BIP39 English wordlist. There are no external script tags, ES-module
 imports, CDN scripts, web fonts, or runtime downloads.
 
 ## Features
@@ -18,6 +18,26 @@ imports, CDN scripts, web fonts, or runtime downloads.
 All formats use the same workflow: pick a format, enter or generate a key,
 then encrypt or decrypt text or files (type, choose, or drag and drop).
 Encryption is the default operation.
+
+### Auto-generated passphrase formats
+
+OpenPGP and age passphrases can be generated in four formats. Every format is
+fixed at **at least 256 bits of CSPRNG entropy** — there is no shorter or
+weaker option:
+
+- **Base32 groups** (default): 32 random bytes as grouped RFC 4648 Base32 —
+  **256 bits**.
+- **Hex**: 32 random bytes as 64 lowercase hexadecimal characters — **256 bits**.
+- **Base64url**: 32 random bytes as 43 unpadded URL-safe characters — **256 bits**.
+- **24-word phrase**: 24 independently sampled words from the 2048-word BIP39
+  English list — **264 bits**.
+
+The chosen format is displayed in the generated-passphrase hint with its
+entropy. Once a generated passphrase is edited, the generated-strength claim
+is removed; passphrases typed by the user are used exactly as entered and are
+not claimed to have 256 bits of entropy. Cipherforge does not offer these
+passphrase formats because its key must decode to exactly 32 bytes of RFC 4648
+Base32; its generated key remains 32 random bytes / 256 bits.
 
 ### Cipherforge v9
 
@@ -42,8 +62,8 @@ Encryption is the default operation.
   SHA-256 S2K; no compression; no AEAD. This is interoperable with GnuPG 2.4
   and OpenPGP.js v6.
 - Passphrase input is used **exactly as typed** (case and spaces count). Use
-  the "Generate random passphrase" button for a strong 256-bit random
-  passphrase, or enter any passphrase you need for interoperability. A short
+  the "Generate random passphrase" button with any of the four ≥256-bit
+  formats above, or enter any passphrase you need for interoperability. A short
   passphrase is allowed with a visible warning.
 - ASCII-armored `.asc` and raw binary `.pgp` output and input; drag/drop and
   file picker are supported. The armor CRC-24 is verified per RFC 4880 (over
@@ -64,8 +84,8 @@ Encryption is the default operation.
   ChaCha20-Poly1305 STREAM payload. Encryption uses scrypt logN 18, the age
   default.
 - Passphrase input is used **exactly as typed** (case and spaces count); the
-  "Generate random passphrase" button creates a strong 256-bit random
-  passphrase. A short passphrase is allowed with a visible warning.
+  "Generate random passphrase" button offers the four ≥256-bit formats above.
+  A short passphrase is allowed with a visible warning.
 - ASCII-armored output uses strict PEM (`-----BEGIN AGE ENCRYPTED FILE-----`,
   base64 with padding) and downloads as `.age.asc`; raw binary output
   downloads as `.age`. Both are accepted for decryption, including drag/drop
@@ -153,6 +173,14 @@ provenance and the vendored script hash are in
 [`third-party/age-encryption/NOTICE.md`](third-party/age-encryption/NOTICE.md).
 Upstream source: <https://github.com/FiloSottile/typage>.
 
+The **24-word phrase** generator uses the MIT-licensed [BIP39 English
+wordlist](https://github.com/bitcoin/bips/blob/master/bip-0039/english.txt),
+embedded inline in the app (2048 words) and tracked in
+[`third-party/bip39/english.txt`](third-party/bip39/english.txt) with
+[`LICENSE`](third-party/bip39/LICENSE) and
+[`NOTICE.md`](third-party/bip39/NOTICE.md). The page samples 24 independent
+words from that list; it does not derive a BIP32 wallet seed from the phrase.
+
 ## Maintainer notes
 
 The `<meta http-equiv="Content-Security-Policy">` tag pins:
@@ -170,7 +198,8 @@ library build, also update its notice, license files, and CSP hash.
 
 Run `node web/verify.mjs` after any edit. It is dependency-free and verifies
 the CSP hashes, the three inline scripts, the absence of external
-subresources/inline style attributes, and the vendor notice hashes.
+subresources/inline style attributes, the vendor notice hashes, and that the
+embedded BIP39 wordlist is byte-for-byte identical to its tracked source file.
 
 `web/.gitattributes` marks `cipherforge_web.html` as `-text` so Git does not
 convert line endings on checkout: even a CRLF/LF change would alter the bytes

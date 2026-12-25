@@ -64,7 +64,19 @@ if (!openPgpScript || !ageScript) fail('expected vendor script markers were not 
 if (noticeHashes('third-party/openpgp/NOTICE.md') !== sha256(openPgpScript)) fail('OpenPGP.js notice hash is stale');
 if (noticeHashes('third-party/age-encryption/NOTICE.md') !== sha256(ageScript)) fail('age-encryption notice hash is stale');
 
-console.log(`OK: CSP pins 1 style block and ${scripts.length} inline scripts; vendor notices match.`);
+const wordlistBlock = scripts[2].match(/const BIP39_ENGLISH_WORDS = Object\.freeze\(\[([\s\S]*?)\]\);/);
+if (!wordlistBlock) fail('BIP39 English wordlist was not found in the app script');
+const embeddedWords = [...wordlistBlock[1].matchAll(/'([a-z]+)'/g)].map((m) => m[1]);
+const wordlistText = read('third-party/bip39/english.txt');
+const sourceWords = wordlistText.trim().split(/\r?\n/);
+if (embeddedWords.length !== 2048 || sourceWords.length !== 2048 ||
+    embeddedWords.some((word, i) => word !== sourceWords[i])) {
+  fail('the inline BIP39 wordlist does not match third-party/bip39/english.txt');
+}
+const wordlistHash = createHash('sha256').update(wordlistText, 'utf8').digest('hex');
+if (!read('third-party/bip39/NOTICE.md').includes(wordlistHash)) fail('BIP39 wordlist notice hash is stale');
+
+console.log(`OK: CSP pins 1 style block and ${scripts.length} inline scripts; vendor notices and BIP39 wordlist match.`);
 console.log('OpenPGP.js  sha256-' + sha256(openPgpScript));
 console.log('age         sha256-' + sha256(ageScript));
 console.log('app         sha256-' + sha256(scripts[2]));
