@@ -274,13 +274,13 @@ async function testGoFixture(page, tag, entry) {
         links: [...document.querySelectorAll('link')].map((l) => l.rel + ':' + l.href.slice(0, 40)),
       };
     })()`);
-    eq('title', init.title, 'Cipherforge Studio');
+  eq('title', init.title, 'Cipherforge Multi-Format Encryptor');
     ok('Web Crypto available + warning hidden', init.warningHidden === true);
     eq('style attributes zero (CSP-strict)', init.styleAttrs, 0);
     eq('all buttons type=button', init.badButtons, 0);
     ok('no duplicate ids', init.duplicateIds.length === 0, JSON.stringify(init.duplicateIds));
     ok('all inputs/textarea have labels', init.unlabeled.length === 0, JSON.stringify(init.unlabeled));
-    ok('external CSS absent; style got applied', init.cardBg === 'rgb(17, 24, 39)', init.cardBg);
+    ok('external CSS absent; style got applied', init.cardBg === 'rgb(17, 28, 45)', init.cardBg);
     ok('no fetched resources', init.resources.length === 0, JSON.stringify(init.resources));
     eq('three inline scripts (two vendors + app)', init.scriptCount, 3);
 

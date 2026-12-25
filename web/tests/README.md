@@ -1,4 +1,4 @@
-# Cipherforge Studio browser test suite
+# Cipherforge Multi-Format Encryptor browser test suite
 
 These are the tracked, reproducible tests for `web/cipherforge_web.html`.
 They launch the real page in headless Chrome/Edge, exercise the UI, and
@@ -59,6 +59,7 @@ OpenPGP decompression-bomb / age work-factor hardening fixtures.
 | `openpgp.test.mjs` | 232 checks: GnuPG ↔ browser AES-256 SKESK/SEIPD, wrong passphrase, non-AES ciphers, tamper, empty/large files, generated passphrases |
 | `age.test.mjs` | 265 checks: age CLI ↔ browser scrypt + ChaCha20-Poly1305 STREAM, raw/armored, policy rejection, wrong passphrase, tampering, empty/large files |
 | `ui.test.mjs` | 47 checks: default Encrypt mode, format labels, no version labels, hidden details toggle, error visibility while collapsed, raw-hex/Base32 controls removed |
+| `ui-refresh.test.mjs` | 51 checks: renamed product, dark/light theme + persistence, 25% larger fonts, solid borders, WCAG contrast thresholds, per-format intro text, labelled control groups, OpenPGP `Version:` armor identifier, 390px overflow check |
 | `password-generator.test.mjs` | Four auto-generated formats (Base32, hex, Base64url, 24-word phrase) for Cipherforge keys and OpenPGP/age passphrases, ≥256-bit entropy labels, BIP39 mnemonic key validation, edit-invalidation, and actual Cipherforge/OpenPGP/age round-trips |
 | `hardening.test.mjs` | OpenPGP decompression bomb + Argon2/resource limit, age scrypt logN cap, non-canonical age armor rejection |
 | `offline.test.mjs` | Chrome network emulation offline: all three vendors inline, all three self-tests pass, zero external requests |

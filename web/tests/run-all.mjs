@@ -46,6 +46,7 @@ const suites = [
   ['OpenPGP interoperability', 'openpgp.test.mjs'],
   ['age interoperability', 'age.test.mjs'],
   ['UI behaviour', 'ui.test.mjs'],
+  ['UI refresh: theme, typography, introduction, grouping', 'ui-refresh.test.mjs'],
   ['passphrase generator formats', 'password-generator.test.mjs'],
   ['hardening resource limits', 'hardening.test.mjs'],
   ['offline self-containment', 'offline.test.mjs'],

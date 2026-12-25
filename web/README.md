@@ -1,4 +1,4 @@
-# Cipherforge Studio (browser edition)
+# Cipherforge Multi-Format Encryptor (browser edition)
 
 `cipherforge_web.html` is a single-file, offline browser tool for three formats:
 
@@ -18,6 +18,20 @@ imports, CDN scripts, web fonts, or runtime downloads.
 All formats use the same workflow: pick a format, enter or generate a key,
 then encrypt or decrypt text or files (type, choose, or drag and drop).
 Encryption is the default operation.
+
+### Interface and accessibility
+
+- **Dark / Light theme selector** in the header. The preference is remembered
+  through a non-sensitive `localStorage` entry; no key or passphrase is stored.
+- **25% larger typography** across the interface (the root font size is 125%
+  of the browser default).
+- **Solid input borders** instead of dashed outlines, plus stronger contrast
+  tokens for text, borders, and accents. Success/error colours are deliberately
+  softened.
+- Each selected format has a short **history and security introduction** at
+  the top of the page.
+- Controls are split into labelled groups (Format, Mode, Tools, Theme;
+  Generate and actions; Copy, Download, Continue) instead of one long row.
 
 ### Auto-generated secret formats
 
@@ -73,6 +87,10 @@ representation, which remains the default.
   file picker are supported. The armor CRC-24 is verified per RFC 4880 (over
   the decoded packet bytes); an absent CRC warns but still decrypts, and a
   mismatching CRC is rejected.
+- Generated ASCII armor includes a GnuPG-style implementation identifier
+  header: `Version: Cipherforge Multi-Format Encryptor`. GnuPG, OpenPGP.js,
+  and this page accept it; it is display metadata and is not covered by the
+  armor CRC.
 - The verification pipeline shows armor/CRC, packet structure, S2K/SKESK,
   AES-256 cipher policy, SEIPD v1/MDC integrity, and literal data recovery,
   with parsed OpenPGP metadata.
@@ -129,7 +147,8 @@ is intended for the sizes stated above.
   Argon2 S2K WebAssembly implementation. It also requires Trusted Types for
   script sinks, and the app avoids `innerHTML`, `eval`, and inline handlers.
   No external fonts, images, scripts, or CDNs are used.
-- Keys and passphrases are never written to storage or sent anywhere.
+- Keys and passphrases are never written to storage or sent anywhere. The only
+  persisted preference is the non-sensitive dark/light theme choice.
   Best-effort zeroing is applied to temporary byte buffers and decrypted
   session-key bytes; JavaScript strings and WebCrypto key handles cannot be
   wiped.

@@ -55,7 +55,7 @@ try {
       allText: visibleText,
     };
   })()`);
-  eq('title has no version', initial.title, 'Cipherforge Studio');
+  eq('title has no version', initial.title, 'Cipherforge Multi-Format Encryptor');
   ok('meta description has no version', !/v9|v11/i.test(initial.metaDesc), initial.metaDesc);
   eq('visible text has no v9/v11 refs in default Cipherforge view', initial.visibleHasV9, false);
   ok('visible text says Cipherforge', initial.visibleTextStart.includes('Cipherforge'));

@@ -1,47 +1,108 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="color-scheme" content="dark" />
+  <meta name="color-scheme" content="dark light" />
   <meta name="referrer" content="no-referrer" />
-  <meta name="description" content="Cipherforge Studio — a local, offline-capable browser encryptor and decryptor for Cipherforge (.cfo), OpenPGP, and age files." />
+  <meta name="description" content="Cipherforge Multi-Format Encryptor — a local, offline-capable browser encryptor and decryptor for Cipherforge (.cfo), OpenPGP, and age files." />
   <!--
     Production CSP: the page is fully self-contained. All styling and scripting are
     pinned by SHA-256 hashes below, so no other script, stylesheet, font, image or
     network connection can load. If you edit the embedded style or script block,
     the matching hash must be recomputed or the browser will refuse to run it.
   -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-fqEe4eQWzj0+kMGdU/Q02B0jAqcdMyTeo/rGhrG4p04=' 'sha256-O6BdaM16LYr+Cw6CIOqrMcplxVzoYUy5tadI/Zh2F5I=' 'sha256-ZwdEbRwFNjlYYe7+VR0kpAYat7mfN7SGlFUfBk5CzjY=' 'wasm-unsafe-eval'; style-src 'sha256-Oh0r5EGC9iK4QJFXCsXZzOBA7FeV122d5l8ZYZKhZgw='; img-src data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'" />
-  <title>Cipherforge Studio</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-fqEe4eQWzj0+kMGdU/Q02B0jAqcdMyTeo/rGhrG4p04=' 'sha256-O6BdaM16LYr+Cw6CIOqrMcplxVzoYUy5tadI/Zh2F5I=' 'sha256-vyLozw4UhvofaMtzVOzBLQ3i3H4JvzeovPmY5ulva3Q=' 'wasm-unsafe-eval'; style-src 'sha256-acB9bHi1sH9DuIRZMbX8jEFPXKXZMgwnuQSOoO09lnw='; img-src data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'" />
+  <title>Cipherforge Multi-Format Encryptor</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%230891b2'/%3E%3Cpath d='M7 11V8a5 5 0 0 1 10 0v3' stroke='white' stroke-width='2' fill='none'/%3E%3Crect x='5' y='11' width='14' height='9' rx='2' fill='white'/%3E%3C/svg%3E" />
   <style>
     :root {
       color-scheme: dark;
-      --bg: #0b0f17;
-      --bg-header: rgba(13, 19, 32, 0.92);
-      --panel: #111827;
-      --panel-2: #0f172a;
-      --well: #0b0f17;
-      --border: #1e293b;
-      --border-strong: #334155;
-      --text: #e2e8f0;
-      --muted: #94a3b8;
-      --faint: #64748b;
-      --cyan-300: #67e8f9;
-      --cyan-400: #22d3ee;
-      --cyan-500: #06b6d4;
-      --cyan-600: #0891b2;
-      --emerald-300: #6ee7b7;
-      --emerald-400: #34d399;
-      --emerald-500: #10b981;
-      --emerald-600: #059669;
-      --amber: #fbbf24;
-      --rose: #fb7185;
-      --rose-300: #fda4af;
+      --bg: #070c14;
+      --bg-header: rgba(8, 13, 23, 0.94);
+      --panel: #111c2d;
+      --panel-2: #0c1625;
+      --well: #0a111c;
+      --border: #2b3d54;
+      --border-strong: #50647f;
+      --text: #f1f5f9;
+      --muted: #b9c6d8;
+      --faint: #94a3b8;
+      --heading: #ffffff;
+      --on-accent: #ffffff;
+      --button-neutral-bg: #223249;
+      --button-neutral-hover: #314863;
+      --button-neutral-text: #f1f5f9;
+      --input-text: #d8f8ff;
+      --placeholder: #8798ae;
+      --code-text: #d6e0ee;
+      --header-border: rgba(70, 90, 115, 0.8);
+      --footer-bg: rgba(8, 13, 23, 0.68);
+      --card-shadow: 0 12px 32px -24px rgba(0, 0, 0, 0.85);
+      --float-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+      --cyan-rgb: 77 205 228;
+      --emerald-rgb: 103 191 165;
+      --rose-rgb: 225 144 158;
+      --amber-rgb: 236 192 104;
+      --cyan-300: #99e4f2;
+      --cyan-400: #5ed0e4;
+      --cyan-500: #32b3ca;
+      --cyan-600: #137a91;
+      --emerald-300: #a4dac9;
+      --emerald-400: #78c7ae;
+      --emerald-500: #4da98f;
+      --emerald-600: #2c7564;
+      --amber: #ecc975;
+      --rose: #e6a0ac;
+      --rose-300: #efb9c2;
+      --format-openpgp-active: #6f55ad;
+      --format-age-active: #98485c;
       --sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
       --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
       --radius: 14px;
+    }
+
+    html[data-theme="light"] {
+      color-scheme: light;
+      --bg: #e8eff7;
+      --bg-header: rgba(250, 252, 255, 0.96);
+      --panel: #ffffff;
+      --panel-2: #eef3f9;
+      --well: #f6f9fc;
+      --border: #c7d3e2;
+      --border-strong: #8396ad;
+      --text: #0f172a;
+      --muted: #42536b;
+      --faint: #5a6b82;
+      --heading: #0b1220;
+      --on-accent: #ffffff;
+      --button-neutral-bg: #e5edf7;
+      --button-neutral-hover: #d4e0ef;
+      --button-neutral-text: #132033;
+      --input-text: #0a2633;
+      --placeholder: #62748c;
+      --code-text: #27364b;
+      --header-border: rgba(120, 140, 165, 0.5);
+      --footer-bg: rgba(248, 251, 255, 0.8);
+      --card-shadow: 0 12px 28px -24px rgba(30, 50, 80, 0.4);
+      --float-shadow: 0 12px 28px rgba(15, 23, 42, 0.2);
+      --cyan-rgb: 15 118 145;
+      --emerald-rgb: 40 122 104;
+      --rose-rgb: 155 63 83;
+      --amber-rgb: 140 93 0;
+      --cyan-300: #0d5d73;
+      --cyan-400: #0d6f88;
+      --cyan-500: #0b819b;
+      --cyan-600: #0b6479;
+      --emerald-300: #1c6f5d;
+      --emerald-400: #207763;
+      --emerald-500: #26826d;
+      --emerald-600: #2b6f5f;
+      --amber: #7a5200;
+      --rose: #9c3449;
+      --rose-300: #902d42;
+      --format-openpgp-active: #5b3fa3;
+      --format-age-active: #8f3d51;
     }
 
     *, *::before, *::after { box-sizing: border-box; }
@@ -57,24 +118,24 @@
       white-space: nowrap !important;
       border: 0 !important;
     }
-    html { scroll-behavior: smooth; }
+    html { font-size: 125%; scroll-behavior: smooth; }
     body {
       margin: 0;
       min-height: 100vh;
       display: flex;
       flex-direction: column;
       background:
-        radial-gradient(1100px 500px at 15% -10%, rgba(6, 182, 212, 0.10), transparent 60%),
-        radial-gradient(900px 450px at 100% 0%, rgba(16, 185, 129, 0.07), transparent 55%),
+        radial-gradient(1100px 500px at 15% -10%, rgb(var(--cyan-rgb) / 0.10), transparent 60%),
+        radial-gradient(900px 450px at 100% 0%, rgb(var(--emerald-rgb) / 0.07), transparent 55%),
         var(--bg);
       color: var(--text);
       font-family: var(--sans);
-      font-size: 14px;
+      font-size: 0.875rem;
       line-height: 1.5;
       -webkit-font-smoothing: antialiased;
     }
-    ::selection { background: rgba(6, 182, 212, 0.3); color: #cffafe; }
-    code { font-family: var(--mono); font-size: 0.94em; color: #cbd5e1; }
+    ::selection { background: rgb(var(--cyan-rgb) / 0.3); color: var(--input-text); }
+    code { font-family: var(--mono); font-size: 0.94em; color: var(--code-text); }
     a { color: var(--cyan-300); }
     button, input, textarea { font: inherit; }
 
@@ -86,20 +147,33 @@
       padding: 10px 14px;
       border-radius: 8px;
       background: var(--cyan-600);
-      color: #fff;
+      color: var(--on-accent);
       text-decoration: none;
       font-weight: 600;
     }
     .skip-link:focus { top: 12px; }
 
-    .shell { width: 100%; max-width: 1080px; margin-inline: auto; padding-inline: clamp(16px, 3vw, 28px); }
+    .shell { width: 100%; max-width: 1220px; margin-inline: auto; padding-inline: clamp(16px, 3vw, 28px); }
+
+    .intro-panel {
+      padding: clamp(16px, 2.2vw, 22px);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--cyan-500);
+      border-radius: var(--radius);
+      background: linear-gradient(135deg, rgb(var(--cyan-rgb) / 0.09), transparent 58%), var(--panel);
+      box-shadow: var(--card-shadow);
+    }
+    .intro-eyebrow { color: var(--cyan-300); font: 600 0.65625rem/1.3 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; }
+    .intro-title { margin: 4px 0 8px; color: var(--heading); font-size: 1.3125rem; font-weight: 650; line-height: 1.25; }
+    .intro-copy { margin: 5px 0 0; max-width: 96ch; color: var(--muted); font-size: 0.75rem; line-height: 1.6; }
+    .intro-copy strong { color: var(--text); }
 
     /* Header */
     .app-header {
       position: sticky;
       top: 0;
       z-index: 30;
-      border-bottom: 1px solid rgba(30, 41, 59, 0.8);
+      border-bottom: 1px solid var(--header-border);
       background: var(--bg-header);
       backdrop-filter: blur(10px);
     }
@@ -120,11 +194,11 @@
       display: grid;
       place-items: center;
       border-radius: 10px;
-      border: 1px solid rgba(6, 182, 212, 0.3);
-      background: linear-gradient(135deg, rgba(6, 182, 212, 0.2), rgba(16, 185, 129, 0.2));
+      border: 1px solid rgb(var(--cyan-rgb) / 0.3);
+      background: linear-gradient(135deg, rgb(var(--cyan-rgb) / 0.2), rgb(var(--emerald-rgb) / 0.2));
       color: var(--cyan-400);
     }
-    .brand h1 { margin: 0; color: #fff; font-size: 16px; font-weight: 600; line-height: 1.3; letter-spacing: -0.01em; }
+    .brand h1 { margin: 0; color: var(--heading); font-size: 1rem; font-weight: 600; line-height: 1.3; letter-spacing: -0.01em; }
     .brand-sub {
       margin: 2px 0 0;
       display: flex;
@@ -132,10 +206,10 @@
       align-items: center;
       gap: 6px;
       color: var(--muted);
-      font: 10.5px/1.4 var(--mono);
+      font: 0.65625rem/1.4 var(--mono);
     }
     .status-dot { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--emerald-400); display: inline-block; }
-    .header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .header-actions { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; }
 
     /* Layout and cards */
     .layout { flex: 1; display: flex; flex-direction: column; gap: 22px; padding-block: 26px 34px; }
@@ -146,11 +220,11 @@
       border: 1px solid var(--border);
       border-radius: var(--radius);
       background: var(--panel);
-      box-shadow: 0 12px 32px -24px rgba(0, 0, 0, 0.8);
+      box-shadow: var(--card-shadow);
     }
-    .card-title { margin: 0; color: #fff; font-size: 14px; font-weight: 600; line-height: 1.4; }
-    .title-note { margin-left: 4px; color: var(--muted); font-size: 11.5px; font-weight: 400; }
-    .card-desc { margin: 4px 0 0; color: var(--muted); font-size: 11.5px; line-height: 1.55; }
+    .card-title { margin: 0; color: var(--heading); font-size: 0.875rem; font-weight: 600; line-height: 1.4; }
+    .title-note { margin-left: 4px; color: var(--muted); font-size: 0.71875rem; font-weight: 400; }
+    .card-desc { margin: 4px 0 0; color: var(--muted); font-size: 0.71875rem; line-height: 1.55; }
     .section-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
     .two-col { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; }
     @media (min-width: 960px) { .two-col { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -158,6 +232,12 @@
 
     /* Buttons */
     .button-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .control-groups { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 18px; }
+    .control-group { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; min-width: 0; padding-left: 14px; border-left: 1px solid var(--border); }
+    .control-group:first-child { border-left: 0; padding-left: 0; }
+    .control-label { color: var(--muted); font: 600 0.65625rem/1.3 var(--sans); letter-spacing: 0.08em; text-transform: uppercase; }
+    .theme-select { padding: 6px 8px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--button-neutral-bg); color: var(--button-neutral-text); font: 600 0.71875rem/1.2 var(--sans); }
+    .theme-select:focus-visible { outline: 2px solid var(--cyan-400); outline-offset: 2px; }
     .btn {
       display: inline-flex;
       align-items: center;
@@ -166,43 +246,44 @@
       padding: 9px 14px;
       border: 1px solid transparent;
       border-radius: 10px;
-      background: #1e293b;
-      color: #fff;
-      font: 600 12.5px/1.2 var(--sans);
+      background: var(--button-neutral-bg);
+      color: var(--button-neutral-text);
+      font: 600 0.78125rem/1.2 var(--sans);
       white-space: nowrap;
       text-decoration: none;
       cursor: pointer;
       transition: background-color 0.15s, border-color 0.15s, color 0.15s, opacity 0.15s;
     }
-    .btn:hover:not(:disabled) { background: #334155; }
+    .btn:hover:not(:disabled) { background: var(--button-neutral-hover); }
     .btn:active:not(:disabled) { transform: translateY(1px); }
     .btn:disabled { opacity: 0.42; cursor: not-allowed; }
     .btn.is-busy { cursor: progress; opacity: 0.78; }
-    .btn-sm { padding: 6px 10px; border-radius: 8px; font-size: 11.5px; }
-    .btn-primary { border-color: rgba(34, 211, 238, 0.3); background: var(--cyan-600); }
+    .btn-sm { padding: 6px 10px; border-radius: 8px; font-size: 0.71875rem; }
+    .btn-primary { border-color: rgb(var(--cyan-rgb) / 0.4); background: var(--cyan-600); color: var(--on-accent); }
     .btn-primary:hover:not(:disabled) { background: var(--cyan-500); }
-    .btn-success { border-color: rgba(52, 211, 153, 0.3); background: var(--emerald-600); }
+    .btn-success { border-color: rgb(var(--emerald-rgb) / 0.4); background: var(--emerald-600); color: var(--on-accent); }
     .btn-success:hover:not(:disabled) { background: var(--emerald-500); }
-    .btn-accent { border-color: rgba(6, 182, 212, 0.32); background: rgba(6, 182, 212, 0.16); color: var(--cyan-300); }
-    .btn-accent:hover:not(:disabled) { background: rgba(6, 182, 212, 0.26); color: #fff; }
-    .btn-secondary { border-color: var(--border-strong); background: #1e293b; color: var(--text); }
-    .btn-secondary:hover:not(:disabled) { background: #334155; }
+    .btn-accent { border-color: rgb(var(--cyan-rgb) / 0.32); background: rgb(var(--cyan-rgb) / 0.16); color: var(--cyan-300); }
+    .btn-accent:hover:not(:disabled) { background: rgb(var(--cyan-rgb) / 0.26); color: var(--heading); }
+    .btn-secondary { border-color: var(--border-strong); background: var(--button-neutral-bg); color: var(--button-neutral-text); }
+    .btn-secondary:hover:not(:disabled) { background: var(--button-neutral-hover); }
     .btn-ghost { border-color: var(--border); background: transparent; color: var(--muted); }
-    .btn-ghost:hover:not(:disabled) { background: #1e293b; color: var(--text); }
+    .btn-ghost:hover:not(:disabled) { background: var(--button-neutral-bg); color: var(--text); }
     .btn:focus-visible, .seg-btn:focus-visible, .link-btn:focus-visible, .preview:focus-visible, .skip-link:focus-visible {
       outline: 2px solid var(--cyan-400);
       outline-offset: 2px;
     }
-    .gen-format { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font: 11.5px/1.2 var(--sans); }
+    .gen-format { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font: 0.71875rem/1.2 var(--sans); }
     .gen-format select {
       padding: 6px 8px;
       border: 1px solid var(--border-strong);
       border-radius: 8px;
-      background: #1e293b;
+      background: var(--button-neutral-bg);
       color: var(--text);
-      font: 600 11.5px/1.2 var(--sans);
+      font: 600 0.71875rem/1.2 var(--sans);
     }
     .gen-format select:focus-visible { outline: 2px solid var(--cyan-400); outline-offset: 2px; }
+    .section-head .control-groups { justify-content: flex-end; }
 
     .segmented { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--panel-2); }
     .seg-btn {
@@ -212,20 +293,22 @@
       border-radius: 7px;
       background: transparent;
       color: var(--muted);
-      font: 600 11.5px/1.2 var(--sans);
+      font: 600 0.71875rem/1.2 var(--sans);
       cursor: pointer;
       transition: background-color 0.15s, color 0.15s;
     }
     .seg-btn:hover { color: var(--text); }
-    .seg-btn[aria-pressed="true"] { background: #1e293b; color: #fff; }
-    #cf-format-cipherforge[aria-pressed="true"] { background: var(--cyan-600); }
-    #cf-format-openpgp[aria-pressed="true"] { background: #7c3aed; }
-    #cf-format-age[aria-pressed="true"] { background: #be123c; }
-    #cf-mode-decrypt[aria-pressed="true"] { background: var(--cyan-600); }
-    #cf-mode-encrypt[aria-pressed="true"] { background: var(--emerald-600); }
+    .seg-btn[aria-pressed="true"] { background: var(--button-neutral-bg); color: var(--button-neutral-text); }
+    #cf-format-cipherforge[aria-pressed="true"],
+    #cf-mode-decrypt[aria-pressed="true"] { background: var(--cyan-600); color: var(--on-accent); }
+    #cf-format-openpgp[aria-pressed="true"] { background: var(--format-openpgp-active); color: var(--on-accent); }
+    #cf-format-age[aria-pressed="true"] { background: var(--format-age-active); color: var(--on-accent); }
+    #cf-mode-encrypt[aria-pressed="true"] { background: var(--emerald-600); color: var(--on-accent); }
 
     /* Secret key */
-    .key-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+    .key-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px 18px; margin-bottom: 12px; }
+    .key-head > div:first-child { flex: 1 1 420px; min-width: 0; }
+    .key-head .control-groups { margin-left: auto; }
     .secret-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
     .input {
       flex: 1 1 320px;
@@ -235,13 +318,13 @@
       border: 1px solid var(--border-strong);
       border-radius: 10px;
       background: var(--well);
-      color: #cffafe;
+      color: var(--input-text);
       caret-color: var(--cyan-400);
-      font: 12.5px/1.5 var(--mono);
+      font: 0.78125rem/1.5 var(--mono);
     }
-    .input::placeholder, textarea::placeholder { color: #64748b; opacity: 1; }
-    .input:focus { outline: none; border-color: rgba(34, 211, 238, 0.6); box-shadow: 0 0 0 3px rgba(6, 182, 212, 0.12); }
-    .key-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-top: 8px; color: var(--muted); font: 11px/1.45 var(--mono); }
+    .input::placeholder, textarea::placeholder { color: var(--placeholder); opacity: 1; }
+    .input:focus { outline: none; border-color: rgb(var(--cyan-rgb) / 0.6); box-shadow: 0 0 0 3px rgb(var(--cyan-rgb) / 0.12); }
+    .key-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-top: 8px; color: var(--muted); font: 0.6875rem/1.45 var(--mono); }
     .key-foot > span { overflow-wrap: anywhere; }
     [data-tone="muted"] { color: var(--faint); }
     [data-tone="ok"] { color: var(--emerald-400); }
@@ -251,14 +334,14 @@
     /* Drop zone */
     .dropzone {
       padding: 12px;
-      border: 2px dashed var(--border-strong);
+      border: 2px solid var(--border-strong);
       border-radius: 12px;
       background: var(--well);
       transition: border-color 0.15s, background-color 0.15s;
     }
-    .dropzone:hover { border-color: rgba(34, 211, 238, 0.5); }
-    .dropzone.dragover { border-color: var(--cyan-400); background: rgba(6, 182, 212, 0.08); }
-    .dropzone:focus-within { border-color: rgba(34, 211, 238, 0.55); }
+    .dropzone:hover { border-color: rgb(var(--cyan-rgb) / 0.5); }
+    .dropzone.dragover { border-color: var(--cyan-400); background: rgb(var(--cyan-rgb) / 0.08); }
+    .dropzone:focus-within { border-color: rgb(var(--cyan-rgb) / 0.55); }
     .dropzone textarea {
       display: block;
       width: 100%;
@@ -268,7 +351,7 @@
       outline: 0;
       background: transparent;
       color: var(--text);
-      font: 12px/1.7 var(--mono);
+      font: 0.75rem/1.7 var(--mono);
     }
     .dropzone textarea:focus-visible { outline: none; }
     .file-banner {
@@ -278,18 +361,18 @@
       gap: 12px;
       margin-bottom: 10px;
       padding: 8px 10px;
-      border: 1px solid rgba(34, 211, 238, 0.3);
+      border: 1px solid rgb(var(--cyan-rgb) / 0.3);
       border-radius: 9px;
-      background: rgba(6, 182, 212, 0.1);
-      color: #a5f3fc;
-      font: 11.5px/1.4 var(--mono);
+      background: rgb(var(--cyan-rgb) / 0.1);
+      color: var(--cyan-300);
+      font: 0.71875rem/1.4 var(--mono);
     }
     .file-banner-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .link-btn { flex: none; padding: 0; border: 0; background: none; color: #cbd5e1; font: inherit; text-decoration: underline; cursor: pointer; }
-    .link-btn:hover { color: #fff; }
+    .link-btn { flex: none; padding: 0; border: 0; background: none; color: var(--code-text); font: inherit; text-decoration: underline; cursor: pointer; }
+    .link-btn:hover { color: var(--heading); }
 
     /* Status, progress, notices */
-    .status { color: var(--muted); font: 11.5px/1.5 var(--mono); overflow-wrap: anywhere; }
+    .status { color: var(--muted); font: 0.71875rem/1.5 var(--mono); overflow-wrap: anywhere; }
     .status[data-tone="ok"] { color: var(--emerald-400); }
     .status[data-tone="warn"] { color: var(--amber); }
     .status[data-tone="error"] { color: var(--rose); }
@@ -311,9 +394,9 @@
     .progress::-webkit-progress-bar { border-radius: 999px; background: var(--panel-2); }
     .progress::-webkit-progress-value { border-radius: 999px; background: linear-gradient(90deg, var(--cyan-500), var(--emerald-400)); }
     .progress::-moz-progress-bar { border-radius: 999px; background: linear-gradient(90deg, var(--cyan-500), var(--emerald-400)); }
-    .notice { padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; font: 11.5px/1.55 var(--mono); overflow-wrap: anywhere; }
-    .notice-error { border-color: rgba(244, 63, 94, 0.4); background: rgba(244, 63, 94, 0.1); color: var(--rose-300); }
-    .notice-warn { border-color: rgba(245, 158, 11, 0.4); background: rgba(245, 158, 11, 0.08); color: #fde68a; }
+    .notice { padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; font: 0.71875rem/1.55 var(--mono); overflow-wrap: anywhere; }
+    .notice-error { border-color: rgb(var(--rose-rgb) / 0.4); background: rgb(var(--rose-rgb) / 0.1); color: var(--rose-300); }
+    .notice-warn { border-color: rgb(var(--amber-rgb) / 0.4); background: rgb(var(--amber-rgb) / 0.08); color: var(--amber); }
     .error-box { margin-top: 12px; }
 
     /* Verification checklist */
@@ -327,8 +410,8 @@
       border: 1px solid var(--border);
       border-radius: 10px;
       background: var(--well);
-      color: #cbd5e1;
-      font: 11px/1.45 var(--mono);
+      color: var(--code-text);
+      font: 0.6875rem/1.45 var(--mono);
     }
     .badge {
       flex: none;
@@ -336,27 +419,27 @@
       padding: 2px 8px;
       border: 1px solid var(--border-strong);
       border-radius: 6px;
-      background: #1e293b;
+      background: var(--button-neutral-bg);
       color: var(--muted);
-      font: 10px/1.5 var(--mono);
+      font: 0.625rem/1.5 var(--mono);
       letter-spacing: 0.02em;
       text-align: right;
       overflow-wrap: anywhere;
     }
-    .badge[data-status="pass"] { border-color: rgba(16, 185, 129, 0.3); background: rgba(16, 185, 129, 0.15); color: var(--emerald-300); }
-    .badge[data-status="fail"] { border-color: rgba(244, 63, 94, 0.4); background: rgba(244, 63, 94, 0.12); color: var(--rose-300); }
-    .badge[data-status="skip"] { border-color: rgba(6, 182, 212, 0.3); background: rgba(6, 182, 212, 0.13); color: var(--cyan-300); }
-    .badge[data-status="warn"] { border-color: rgba(245, 158, 11, 0.35); background: rgba(245, 158, 11, 0.12); color: #fcd34d; }
+    .badge[data-status="pass"] { border-color: rgb(var(--emerald-rgb) / 0.3); background: rgb(var(--emerald-rgb) / 0.15); color: var(--emerald-300); }
+    .badge[data-status="fail"] { border-color: rgb(var(--rose-rgb) / 0.4); background: rgb(var(--rose-rgb) / 0.12); color: var(--rose-300); }
+    .badge[data-status="skip"] { border-color: rgb(var(--cyan-rgb) / 0.3); background: rgb(var(--cyan-rgb) / 0.13); color: var(--cyan-300); }
+    .badge[data-status="warn"] { border-color: rgb(var(--amber-rgb) / 0.35); background: rgb(var(--amber-rgb) / 0.12); color: var(--amber); }
 
     /* Metadata */
     .meta-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
     .meta-item { min-width: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--well); }
     .meta-item.span-2 { grid-column: 1 / -1; }
-    .meta-label { color: var(--muted); font: 10px/1.4 var(--mono); text-transform: uppercase; letter-spacing: 0.08em; }
-    .meta-value { margin-top: 3px; color: var(--text); font: 11.5px/1.5 var(--mono); overflow-wrap: anywhere; }
-    .meta-value.cyan { color: #a5f3fc; }
-    .meta-value.emerald { color: #a7f3d0; }
-    .formula { margin: 12px 0 0; color: var(--faint); font: 10.5px/1.5 var(--mono); overflow-wrap: anywhere; }
+    .meta-label { color: var(--muted); font: 0.625rem/1.4 var(--mono); text-transform: uppercase; letter-spacing: 0.08em; }
+    .meta-value { margin-top: 3px; color: var(--text); font: 0.71875rem/1.5 var(--mono); overflow-wrap: anywhere; }
+    .meta-value.cyan { color: var(--cyan-300); }
+    .meta-value.emerald { color: var(--emerald-300); }
+    .formula { margin: 12px 0 0; color: var(--faint); font: 0.65625rem/1.5 var(--mono); overflow-wrap: anywhere; }
 
     /* Previews */
     .preview {
@@ -368,20 +451,20 @@
       border: 1px solid var(--border);
       border-radius: 10px;
       background: var(--well);
-      color: #d1fae5;
-      font: 11.5px/1.65 var(--mono);
+      color: var(--emerald-300);
+      font: 0.71875rem/1.65 var(--mono);
       white-space: pre-wrap;
       overflow-wrap: anywhere;
       tab-size: 4;
     }
     .preview[data-placeholder="true"] { color: var(--muted); }
-    .preview-armor { max-height: 340px; color: #cffafe; }
+    .preview-armor { max-height: 340px; color: var(--input-text); }
 
-    .limit-note { margin: 0; color: var(--faint); font: 11px/1.55 var(--mono); text-align: center; }
+    .limit-note { margin: 0; color: var(--faint); font: 0.6875rem/1.55 var(--mono); text-align: center; }
 
     /* Footer and toast */
-    .app-footer { margin-top: auto; border-top: 1px solid rgba(30, 41, 59, 0.8); background: rgba(13, 19, 32, 0.6); }
-    .footer-inner { display: flex; flex-direction: column; gap: 6px; padding-block: 16px; color: var(--faint); font: 10.5px/1.5 var(--mono); }
+    .app-footer { margin-top: auto; border-top: 1px solid var(--header-border); background: var(--footer-bg); }
+    .footer-inner { display: flex; flex-direction: column; gap: 6px; padding-block: 16px; color: var(--faint); font: 0.65625rem/1.5 var(--mono); }
     @media (min-width: 760px) { .footer-inner { flex-direction: row; align-items: center; justify-content: space-between; gap: 16px; } }
     .toast {
       position: fixed;
@@ -390,12 +473,12 @@
       z-index: 60;
       max-width: min(360px, calc(100vw - 36px));
       padding: 10px 14px;
-      border: 1px solid rgba(34, 211, 238, 0.4);
+      border: 1px solid rgb(var(--cyan-rgb) / 0.4);
       border-radius: 10px;
-      background: #1e293b;
-      color: #cffafe;
-      font: 600 12px/1.4 var(--sans);
-      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+      background: var(--button-neutral-bg);
+      color: var(--input-text);
+      font: 600 0.75rem/1.4 var(--sans);
+      box-shadow: var(--float-shadow);
       opacity: 0;
       transform: translateY(10px);
       pointer-events: none;
@@ -424,22 +507,40 @@
           </svg>
         </div>
         <div>
-          <h1>Cipherforge Studio</h1>
+          <h1>Cipherforge Multi-Format Encryptor</h1>
           <p class="brand-sub"><span class="status-dot" aria-hidden="true"></span><span id="cf-brand-meta">Cipherforge &bull; AES-256-GCM &bull; HKDF-SHA256</span></p>
         </div>
       </div>
       <div class="header-actions">
-        <div class="segmented" role="group" aria-label="Encryption format">
-          <button type="button" id="cf-format-cipherforge" class="seg-btn" aria-pressed="true">Cipherforge</button>
-          <button type="button" id="cf-format-openpgp" class="seg-btn" aria-pressed="false">OpenPGP</button>
-          <button type="button" id="cf-format-age" class="seg-btn" aria-pressed="false">age</button>
+        <div class="control-group">
+          <span class="control-label" aria-hidden="true">Format</span>
+          <div class="segmented" role="group" aria-label="Encryption format">
+            <button type="button" id="cf-format-cipherforge" class="seg-btn" aria-pressed="true">Cipherforge</button>
+            <button type="button" id="cf-format-openpgp" class="seg-btn" aria-pressed="false">OpenPGP</button>
+            <button type="button" id="cf-format-age" class="seg-btn" aria-pressed="false">age</button>
+          </div>
         </div>
-        <div class="segmented" role="group" aria-label="Operation mode">
-          <button type="button" id="cf-mode-encrypt" class="seg-btn" aria-pressed="true">Encrypt</button>
-          <button type="button" id="cf-mode-decrypt" class="seg-btn" aria-pressed="false">Decrypt</button>
+        <div class="control-group">
+          <span class="control-label" aria-hidden="true">Mode</span>
+          <div class="segmented" role="group" aria-label="Operation mode">
+            <button type="button" id="cf-mode-encrypt" class="seg-btn" aria-pressed="true">Encrypt</button>
+            <button type="button" id="cf-mode-decrypt" class="seg-btn" aria-pressed="false">Decrypt</button>
+          </div>
         </div>
-        <button type="button" id="cf-demo-btn" class="btn btn-success btn-sm">Run self-test</button>
-        <a class="btn btn-ghost btn-sm" href="https://github.com/vilshansen/cipherforge-go" target="_blank" rel="noopener noreferrer">Source</a>
+        <div class="control-group">
+          <span class="control-label" id="cf-tools-label">Tools</span>
+          <div class="button-row" role="group" aria-labelledby="cf-tools-label">
+            <button type="button" id="cf-demo-btn" class="btn btn-success btn-sm">Run self-test</button>
+            <a class="btn btn-ghost btn-sm" href="https://github.com/vilshansen/cipherforge-go" target="_blank" rel="noopener noreferrer">Source</a>
+          </div>
+        </div>
+        <div class="control-group">
+          <label class="control-label" for="cf-theme-select">Theme</label>
+          <select id="cf-theme-select" class="theme-select" aria-label="Color theme">
+            <option value="dark">Dark</option>
+            <option value="light">Light</option>
+          </select>
+        </div>
       </div>
     </div>
   </header>
@@ -449,8 +550,15 @@
       <strong>Web Crypto is unavailable in this context.</strong> Encryption and decryption need <code>window.crypto.subtle</code>, which browsers expose only in a secure context (HTTPS, localhost, or this file opened directly). Nothing you enter is sent anywhere.
     </div>
     <noscript>
-      <div class="notice notice-error">JavaScript is required. Cipherforge Studio performs all cryptography locally in your browser and makes no network requests.</div>
+      <div class="notice notice-error">JavaScript is required. Cipherforge Multi-Format Encryptor performs all cryptography locally in your browser and makes no network requests.</div>
     </noscript>
+
+    <section class="intro-panel" id="cf-intro" aria-labelledby="cf-intro-title">
+      <div class="intro-eyebrow">Selected format</div>
+      <h2 id="cf-intro-title" class="intro-title">About Cipherforge</h2>
+      <p class="intro-copy"><strong>History &amp; purpose:</strong> <span id="cf-intro-history">Cipherforge is the native format of this project, designed alongside the cfo command-line tool for streaming authenticated file encryption.</span></p>
+      <p class="intro-copy"><strong>Security:</strong> <span id="cf-intro-security">AES-256-GCM in authenticated 1 MiB segments with HKDF-SHA256 key derivation, trailer and key-commitment HMACs, and a CRC-24 armor check. Every verification runs locally before plaintext is released.</span></p>
+    </section>
 
     <!-- Secret key -->
     <section class="card" aria-labelledby="cf-key-title">
@@ -459,20 +567,30 @@
           <h2 id="cf-key-title" class="card-title"><span id="cf-key-title-text">Secret key</span> <span id="cf-key-title-note" class="title-note">exactly 32 bytes / 256 bits</span></h2>
           <p id="cf-key-desc" class="card-desc">Generated keys encode 32 random bytes (256 bits) as Base32, hex, Base64url, or a 24-word BIP39 phrase. The key is used only in this tab and is never transmitted.</p>
         </div>
-        <div class="button-row">
-          <button type="button" id="cf-gen-key-btn" class="btn btn-accent btn-sm">Generate random key</button>
-          <span id="cf-gen-format-wrap" class="gen-format">
-            <label for="cf-gen-format">Format</label>
-            <select id="cf-gen-format" title="Every generated passphrase format has at least 256 bits of CSPRNG entropy.">
-              <option value="base32">Base32 groups &middot; 256-bit</option>
-              <option value="hex">Hex &middot; 256-bit</option>
-              <option value="base64url">Base64url &middot; 256-bit</option>
-              <option value="words" id="cf-gen-format-words-option">24-word phrase &middot; 256-bit</option>
-            </select>
-          </span>
-          <button type="button" id="cf-toggle-key-vis-btn" class="btn btn-secondary btn-sm" aria-pressed="false" aria-controls="cf-secret-input" aria-label="Show secret key">Show key</button>
-          <button type="button" id="cf-copy-key-btn" class="btn btn-secondary btn-sm" disabled>Copy key</button>
-          <button type="button" id="cf-clear-key-btn" class="btn btn-ghost btn-sm">Clear</button>
+        <div class="control-groups">
+          <div class="control-group">
+            <span class="control-label" aria-hidden="true">Generate</span>
+            <div class="button-row">
+              <button type="button" id="cf-gen-key-btn" class="btn btn-accent btn-sm">Generate random key</button>
+              <span id="cf-gen-format-wrap" class="gen-format">
+                <label for="cf-gen-format">Format</label>
+                <select id="cf-gen-format" title="Every generated passphrase format has at least 256 bits of CSPRNG entropy.">
+                  <option value="base32">Base32 groups &middot; 256-bit</option>
+                  <option value="hex">Hex &middot; 256-bit</option>
+                  <option value="base64url">Base64url &middot; 256-bit</option>
+                  <option value="words" id="cf-gen-format-words-option">24-word phrase &middot; 256-bit</option>
+                </select>
+              </span>
+            </div>
+          </div>
+          <div class="control-group">
+            <span class="control-label" id="cf-key-actions-label">Key actions</span>
+            <div class="button-row" role="group" aria-labelledby="cf-key-actions-label">
+              <button type="button" id="cf-toggle-key-vis-btn" class="btn btn-secondary btn-sm" aria-pressed="false" aria-controls="cf-secret-input" aria-label="Show secret key">Show key</button>
+              <button type="button" id="cf-copy-key-btn" class="btn btn-secondary btn-sm" disabled>Copy key</button>
+              <button type="button" id="cf-clear-key-btn" class="btn btn-ghost btn-sm">Clear</button>
+            </div>
+          </div>
         </div>
       </div>
       <div class="secret-row">
@@ -718,11 +836,26 @@
               <h2 id="cf-enc-output-title" class="card-title">ASCII-armored Cipherforge output</h2>
               <p id="cf-enc-meta" class="card-desc mono">No encrypted output yet.</p>
             </div>
-            <div class="button-row">
-              <button type="button" id="cf-copy-armor-btn" class="btn btn-secondary btn-sm" disabled>Copy armor</button>
-              <button type="button" id="cf-enc-dl-armor-btn" class="btn btn-secondary btn-sm" disabled>Download .cfo.asc</button>
-              <button type="button" id="cf-enc-dl-bin-btn" class="btn btn-success btn-sm" disabled>Download .cfo</button>
-              <button type="button" id="cf-enc-send-to-dec-btn" class="btn btn-accent btn-sm" disabled>Open in decryptor</button>
+            <div class="control-groups">
+              <div class="control-group">
+                <span class="control-label" aria-hidden="true">Copy</span>
+                <div class="button-row">
+                  <button type="button" id="cf-copy-armor-btn" class="btn btn-secondary btn-sm" disabled>Copy armor</button>
+                </div>
+              </div>
+              <div class="control-group">
+                <span class="control-label" aria-hidden="true">Download</span>
+                <div class="button-row">
+                  <button type="button" id="cf-enc-dl-armor-btn" class="btn btn-secondary btn-sm" disabled>Download .cfo.asc</button>
+                  <button type="button" id="cf-enc-dl-bin-btn" class="btn btn-success btn-sm" disabled>Download .cfo</button>
+                </div>
+              </div>
+              <div class="control-group">
+                <span class="control-label" aria-hidden="true">Continue</span>
+                <div class="button-row">
+                  <button type="button" id="cf-enc-send-to-dec-btn" class="btn btn-accent btn-sm" disabled>Open in decryptor</button>
+                </div>
+              </div>
             </div>
           </div>
           <pre id="cf-enc-armor-out" class="preview preview-armor" tabindex="0" aria-label="ASCII-armored encrypted output" data-placeholder="true">Encrypted ASCII armor will appear here.</pre>
@@ -1062,6 +1195,56 @@ var age=(()=>{var So=Object.defineProperty;var ra=Object.getOwnPropertyDescripto
       'yellow', 'you', 'young', 'youth', 'zebra', 'zero', 'zone', 'zoo',
     ]);
     const BIP39_WORD_INDEX = new Map(BIP39_ENGLISH_WORDS.map((word, index) => [word, index]));
+
+    const APP_NAME = 'Cipherforge Multi-Format Encryptor';
+    const PGP_ARMOR_IDENTIFIER = 'Version: ' + APP_NAME;
+    const THEME_STORAGE_KEY = 'cipherforge-theme';
+    const FORMAT_INTROS = Object.freeze({
+      cipherforge: Object.freeze({
+        title: 'Cipherforge',
+        history: 'Cipherforge is the native format of this project, designed alongside the cfo command-line tool for streaming authenticated file encryption.',
+        security: 'AES-256-GCM in authenticated 1 MiB segments with HKDF-SHA256 key derivation, trailer and key-commitment HMACs, and a CRC-24 armor check. Every verification runs locally before plaintext is released.',
+      }),
+      openpgp: Object.freeze({
+        title: 'OpenPGP',
+        history: 'OpenPGP is the long-standing open standard for encrypted messages used by GnuPG, PGP, and many mail clients. It descends from the original PGP released in 1991.',
+        security: 'Passphrase-only AES-256 with SKESK v4 and SEIPD v1 MDC integrity; public-key, unauthenticated, and non-AES-256 messages are rejected. Everything runs locally in this tab.',
+      }),
+      age: Object.freeze({
+        title: 'age',
+        history: 'age is a modern, deliberately small file-encryption format created by Filippo Valsorda and contributors as a simpler alternative to PGP for file encryption.',
+        security: 'Passphrase-only scrypt (logN 18) with ChaCha20-Poly1305 STREAM, header HMAC-SHA256, and strict PEM armor; non-scrypt recipients are rejected. Everything runs locally in this tab.',
+      }),
+    });
+
+    function readStoredTheme() {
+      try {
+        const value = globalThis.localStorage && globalThis.localStorage.getItem(THEME_STORAGE_KEY);
+        return value === 'light' || value === 'dark' ? value : null;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function applyTheme(theme, persist) {
+      const next = theme === 'light' ? 'light' : 'dark';
+      document.documentElement.dataset.theme = next;
+      const select = $('cf-theme-select');
+      if (select && select.value !== next) select.value = next;
+      const meta = document.querySelector('meta[name="color-scheme"]');
+      if (meta) meta.content = next === 'light' ? 'light dark' : 'dark light';
+      if (persist) {
+        try { globalThis.localStorage.setItem(THEME_STORAGE_KEY, next); } catch (_) {}
+      }
+    }
+
+    function addOpenPgpArmorIdentifier(armored) {
+      const nl = armored.includes('\r\n') ? '\r\n' : '\n';
+      const prefix = PGP_ARMOR_HEADER + nl;
+      if (!armored.startsWith(prefix)) throw new Error('OpenPGP armor is missing its header.');
+      if (armored.startsWith(prefix + PGP_ARMOR_IDENTIFIER + nl)) return armored;
+      return prefix + PGP_ARMOR_IDENTIFIER + nl + armored.slice(prefix.length);
+    }
     class StaleOperation extends Error {}
     class FormatError extends Error {}
 
@@ -2862,7 +3045,7 @@ var age=(()=>{var So=Object.defineProperty;var ra=Object.getOwnPropertyDescripto
         ensureCurrent(epoch);
         const binary = encrypted.write();
         if (!(binary instanceof Uint8Array)) throw new Error('OpenPGP.js did not return binary output.');
-        const armored = encrypted.armor();
+        const armored = addOpenPgpArmorIdentifier(encrypted.armor());
         ensureCurrent(epoch);
 
         state.encrypt.encryptedBytes = binary;
@@ -3164,8 +3347,13 @@ var age=(()=>{var So=Object.defineProperty;var ra=Object.getOwnPropertyDescripto
           ? 'OpenPGP symmetric (password-based) encryption with AES-256. Generated passphrases have at least 256 bits of CSPRNG entropy. The passphrase is used exactly as typed (case and spaces count) and is never transmitted.'
           : 'Generated keys encode 32 random bytes (256 bits) as Base32, hex, Base64url, or a 24-word BIP39 phrase. The key is used only in this tab and is never transmitted.');
       $('cf-secret-label').textContent = isAge ? 'age passphrase' : (isPgp ? 'OpenPGP passphrase' : 'Secret key');
+      const intro = FORMAT_INTROS[state.format];
+      $('cf-intro-title').textContent = 'About ' + intro.title;
+      $('cf-intro-history').textContent = intro.history;
+      $('cf-intro-security').textContent = intro.security;
       $('cf-gen-key-btn').textContent = isCipherforge ? 'Generate random key' : 'Generate random passphrase';
       $('cf-gen-format-words-option').textContent = '24-word phrase \u00b7 ' + (isCipherforge ? '256' : '264') + '-bit';
+      $('cf-key-actions-label').textContent = isCipherforge ? 'Key actions' : 'Passphrase actions';
       $('cf-copy-key-btn').textContent = isCipherforge ? 'Copy key' : 'Copy passphrase';
       const visible = $('cf-secret-input').type !== 'password';
       const noun = isCipherforge ? 'key' : 'passphrase';
@@ -3272,7 +3460,7 @@ var age=(()=>{var So=Object.defineProperty;var ra=Object.getOwnPropertyDescripto
           },
         });
         ensureCurrent(epoch);
-        const armored = encrypted.armor();
+        const armored = addOpenPgpArmorIdentifier(encrypted.armor());
 
         state.decrypt.loadedBinary = null;
         state.decrypt.loadedFileName = 'openpgp_selftest.txt';
@@ -3360,6 +3548,10 @@ var age=(()=>{var So=Object.defineProperty;var ra=Object.getOwnPropertyDescripto
       $('cf-format-age').addEventListener('click', () => setFormat('age'));
       $('cf-mode-decrypt').addEventListener('click', () => setCfPanelMode('decrypt'));
       $('cf-mode-encrypt').addEventListener('click', () => setCfPanelMode('encrypt'));
+      $('cf-theme-select').addEventListener('change', (e) => {
+        applyTheme(e.currentTarget.value, true);
+        showToast(e.currentTarget.value === 'light' ? 'Light theme enabled.' : 'Dark theme enabled.');
+      });
 
       // --- Secret key ---
       const secretInput = $('cf-secret-input');
@@ -3622,6 +3814,7 @@ var age=(()=>{var So=Object.defineProperty;var ra=Object.getOwnPropertyDescripto
           }
         }
       }
+      applyTheme(readStoredTheme() || 'dark', false);
       wireEvents();
       applyFormatUI();
       updateCfSecretHint();
